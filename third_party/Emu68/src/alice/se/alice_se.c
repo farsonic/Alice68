@@ -403,6 +403,18 @@ void aliceSeHeartbeat(void)
             seq, seq - seq_before, frames_converted, rows_sent, rows_sent - rows_before, win_w, win_h, win_x, win_y, step);
     seq_before = seq;
     rows_before = rows_sent;
+
+    // the Amiga's side: is a display on, is the floppy being read, is the 68k
+    // polling the drive (core/src/disk.c, arm/aga_glue.c)
+    extern void aliceSeChipDiag(uint32_t out[8]);
+    extern volatile uint32_t alice_bench_dsklen, alice_bench_dskdone, alice_bench_spin, alice_bench_prb, alice_bench_pra;
+    extern volatile uint8_t alice_bench_prb_last;
+    uint32_t c[8];
+    aliceSeChipDiag(c);
+    kprintf("[SE] amiga: DMACON %04x BPLCON0 %04x, copper at %06x, COLOR00 %06x | floppy: DSKLEN writes %u, "
+            "transfers done %u, motor lines %u, drive line changes %u (last %02x), drive status reads %u\n",
+            c[0], c[3], c[4], c[5], alice_bench_dsklen, alice_bench_dskdone, alice_bench_spin, alice_bench_prb,
+            alice_bench_prb_last, alice_bench_pra);
 }
 
 // Core 2, every turn of its loop.

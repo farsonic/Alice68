@@ -3285,13 +3285,29 @@ int aga_boot_insert_adf(int drive, const uint8_t *adf, uint32_t size, int wprot)
     return r;
 }
 
+/* Alice68 SE board: the chipset's state for the heartbeat on CPU1
+   (src/alice/se/alice_se.c). Read only, through the core's peek calls. */
+void aliceSeChipDiag(uint32_t out[8])
+{
+    for (int i = 0; i < 8; i++) out[i] = 0;
+    if (!aga) return;
+    out[0] = aga_peek_dmacon(aga);
+    out[1] = aga_peek_reg(aga, 0x01C);          /* INTENAR */
+    out[2] = aga_peek_reg(aga, 0x01E);          /* INTREQR */
+    out[3] = aga_peek_reg(aga, 0x100);          /* BPLCON0 */
+    out[4] = aga_peek_copper_pc(aga);
+    out[5] = aga_peek_color(aga, 0);
+    out[6] = (uint32_t)aga_abort_count;         /* the 68k's trapped chipset accesses */
+    out[7] = (uint32_t)aga_get_vpos(aga);
+}
+
 /* the virtual CIA-B PRB / CIA-A PRA disk lines (vectors.c frf_vcia_*) */
-#ifdef ALICE68_BENCH
+#ifdef FRF_VIRTUAL_AGA
 volatile uint32_t alice_bench_prb, alice_bench_pra; volatile uint8_t alice_bench_prb_last, alice_bench_pra_last;
 #endif
 void aga_virtual_disk_prb(uint8_t prb)
 {
-#ifdef ALICE68_BENCH
+#ifdef FRF_VIRTUAL_AGA
     alice_bench_prb++; alice_bench_prb_last = prb;
 #endif
     if (!aga || !aga_disk_active(aga)) return;
@@ -3307,7 +3323,7 @@ int aga_virtual_disk_pra(uint8_t *bits)
     lock();
     r = aga_disk_cia_pra(aga, bits);
     unlock();
-#ifdef ALICE68_BENCH
+#ifdef FRF_VIRTUAL_AGA
     alice_bench_pra++; alice_bench_pra_last = *bits;
 #endif
     return r;

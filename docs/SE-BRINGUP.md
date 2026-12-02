@@ -332,4 +332,35 @@ On the bench (QEMU's Pi 3 with a 64 MB FAT16 card image), `alice68.log` appeared
 10 seconds and grew with each save. It held the boot from Alice68's option line on, and 31
 heartbeats over 150 seconds.
 
-**Next:** the owner's run with this kernel, and its `alice68.log`.
+### The first alice68.log from the SE (2 December 2026)
+
+The owner's run wrote a 200-line `alice68.log`:
+
+- **The SE's bus works.** The bus set-up passed every step. The first cycle read $B2E3 at
+  $400000, the start of the SE ROM's checksum (B2E362A8); a Macintosh ROM begins with its
+  checksum. The test word in the screen buffer read back as written.
+- **The first frame went to the SE.** All 342 rows were sent.
+- **Then nothing changed.** For the next 80 seconds the chipset made 50 frames a second and core 2
+  converted most of them, but no row changed and HDMI never left the splash.
+- **Kickstart stopped drawing.** After `alice68hdf.device` started, the bench went on to "first AGA
+  frame on HDMI". The SE never did: Kickstart got no further than that, or did not turn a display
+  on.
+
+The heartbeat now has a second line, `[SE] amiga:`, with the Amiga's side:
+
+- DMACON, BPLCON0, the copper's position and COLOR00;
+- the floppy's counters (DSKLEN writes, transfers done, motor lines, drive line changes, drive
+  status reads), now kept on every standalone kernel, not only the bench.
+
+**Next:** the owner's run with this kernel.
+
+**What the kernel does to the SE, for the record** (the owner asked that nothing be put at risk):
+
+- one read of the ROM's space at $400000;
+- writes to the screen buffer, which is plain RAM;
+- one reset pulse at start-up, as the 68000's RESET instruction gives.
+
+The VIA, the IWM (no motor or head movement), the 5380, the sound buffer and the clock chip are
+not touched, and the PiStorm's CPLD is never programmed (FRF's standalone start leaves
+`ps_cpld_load` out). Anything that will touch the SE's chips (ADB through the VIA, the speaker,
+SCSI) is to be said first and to follow what Aurora68 already does on this SE.
