@@ -43,6 +43,7 @@ struct SeSource {
     int h;
     int pan_x;                  // SE_FIT_CROP only
     int pan_y;
+    int bgra;                   // 1: the words are B8G8R8A8 in memory (0xBBGGRRAA), not 0x..RRGGBB
 };
 
 // Converts the window into an SE screen (SE_SCREEN_BYTES at out), with an

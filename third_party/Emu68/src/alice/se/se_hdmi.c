@@ -283,7 +283,7 @@ int aliceHdmiSeView(struct ah_req *r, const uint32_t **cursor)
         h->se_state = AH_ST_OFF;
         return 0;
     }
-    uint32_t why = last_se.format != AH_FMT_A8R8G8B8 ? 3 : check(&last_se, h);
+    uint32_t why = last_se.format != AH_FMT_A8R8G8B8 && last_se.format != AH_FMT_B8G8R8A8 ? 3 : check(&last_se, h);
     if (!why && (last_se.width > AH_SE_W || last_se.height > AH_SE_H)) {
         why = 2;
     }

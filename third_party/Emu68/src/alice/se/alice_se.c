@@ -657,6 +657,7 @@ void aliceSeService(void)
                 .h = (int)card.height,
                 .pan_x = 0,
                 .pan_y = 0,
+                .bgra = card.format == AH_FMT_B8G8R8A8,
             };
             seScreenConvert(&csrc, SE_FIT_CROP, se_tone, screen);
             if (card.cur_on) {

@@ -49,7 +49,12 @@ static void lumaRow(const struct SeSource *src, int sy, int x0, int count, int t
     const uint32_t *row = src->pixels + (long)sy * src->pitch;
     for (int i = 0; i < count; i++) {
         int sx = x0 + i;
-        luma[i] = (sx < 0 || sx >= src->width) ? 0 : toneOf(SE_LUMA(row[sx]), tone);
+        if (sx < 0 || sx >= src->width) {
+            luma[i] = 0;
+        } else {
+            uint32_t px = src->bgra ? __builtin_bswap32(row[sx]) : row[sx];
+            luma[i] = (uint8_t)toneOf(SE_LUMA(px), tone);
+        }
     }
 }
 

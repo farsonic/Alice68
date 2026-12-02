@@ -92,6 +92,18 @@ int main(int argc, char **argv)
     seScreenConvert(&src, SE_FIT_STRETCH, SE_TONE_LINEAR, again);
     check(memcmp(screen, again, sizeof again) == 0, "the same frame gives the same bits (ordered dither)");
 
+    // the HDMI card's B8G8R8A8 surfaces (bytes B,G,R,A: the word 0xBBGGRRAA) give the same bits
+    static uint32_t bgra[FW * FH];
+    for (int i = 0; i < FW * FH; i++) {
+        uint32_t c = frame[i] | 0xff000000u;
+        bgra[i] = __builtin_bswap32(c);
+    }
+    struct SeSource bsrc = src;
+    bsrc.pixels = bgra;
+    bsrc.bgra = 1;
+    seScreenConvert(&bsrc, SE_FIT_STRETCH, SE_TONE_LINEAR, again);
+    check(memcmp(screen, again, sizeof again) == 0, "a B8G8R8A8 picture gives the bits of the same A8R8G8B8 one");
+
     // change tracking
     uint32_t dirty[SE_DIRTY_WORDS] = { 0 };
     int n = seScreenMark(screen, shadow, dirty, 0);

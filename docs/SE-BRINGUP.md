@@ -607,3 +607,11 @@ result:
 
 After PrismRTG's first boot (Workbench on HDMI at the display's own size), the "WxH 2 displays"
 mode in ScreenMode spreads the Workbench over both screens.
+
+The owner's ScreenMode showed no 2432 x 1080 mode, and it was not supposed to. The HDMI screen
+had come up at 1824 x 984: `config.txt` lacked `disable_overscan=1`, so the firmware kept an
+overscan border. The two-display mode was therefore 1824 + 512 = 2336 x 984. PrismRTG names it
+"2336x 984 32bit BGRA", like its other modes, not "2 displays". Its only 32-bit format on the
+list is called BGRA, so the SE's unit now takes B8G8R8A8 surfaces as well. The converter
+byte-swaps them to 0x..RRGGBB (`SeSource.bgra`, with a test that a B8G8R8A8 picture gives the
+same bits as the A8R8G8B8 one).

@@ -320,7 +320,7 @@ ULONG fb_open(struct VCBase *b, struct TagItem *tags)
         scpy(u->name, "Macintosh SE", sizeof u->name);
         u->passthru = 1;
         d->fd_Caps = FBCAP_PASSTHRU | FBCAP_CURSOR;
-        d->fd_Formats = AH_FMT_MASK(AH_FMT_A8R8G8B8);
+        d->fd_Formats = AH_FMT_MASK(AH_FMT_A8R8G8B8) | AH_FMT_MASK(AH_FMT_B8G8R8A8);
         d->fd_NativeWidth = (UWORD)h->se_w;
         d->fd_NativeHeight = (UWORD)h->se_h;
         d->fd_NativeRefresh = 6015;
