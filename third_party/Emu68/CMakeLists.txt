@@ -383,7 +383,9 @@ if(FRF_VIRTUAL_AGA)
         ${CMAKE_SOURCE_DIR}/src/alice/wifi/chip.c
         ${CMAKE_SOURCE_DIR}/src/alice/wifi/fmac.c
         ${CMAKE_SOURCE_DIR}/src/alice/bt/bthost.c
-        ${CMAKE_SOURCE_DIR}/src/alice/bt/bt_pi.c)
+        ${CMAKE_SOURCE_DIR}/src/alice/bt/bt_pi.c
+        ${CMAKE_SOURCE_DIR}/src/alice/se/alice_se.c
+        ${CMAKE_SOURCE_DIR}/src/alice/se/se_screen.c)
     target_include_directories(Emu68.elf PRIVATE ${CMAKE_SOURCE_DIR}/src/alice)
 endif()
 
@@ -508,6 +510,13 @@ if(AGA_PISTORM)
     target_compile_definitions(Emu68.elf PRIVATE AGA_PISTORM=1)
     if(FRF_VIRTUAL_AGA)
         target_compile_definitions(Emu68.elf PRIVATE FRF_VIRTUAL_AGA=1)
+    endif()
+    # Alice68 bench kernels for QEMU's Raspberry Pi 3 (docs/SE-BRINGUP.md): the
+    # log copied to the PL011, QEMU's serial port. Test kernels only: on a Pi
+    # the PL011 is the Bluetooth UART.
+    option(ALICE68_BENCH "Alice68: QEMU bench kernel (log on the PL011)" OFF)
+    if(ALICE68_BENCH)
+        target_compile_definitions(Emu68.elf PRIVATE ALICE68_BENCH=1)
     endif()
     # AGA_DIAG turns on the per-trap counters. It cannot be passed as
     # -DCMAKE_C_FLAGS=-DAGA_DIAG: this project sets CMAKE_C_FLAGS itself, so a

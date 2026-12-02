@@ -213,6 +213,26 @@ static void map(struct ExpansionBoard *board)
     void *virt_base = (void*)((uintptr_t)board->map_base + 0x1000);
     void *status = alice_status_page ? alice_status_page() : NULL;
 
+#ifdef ALICE68_BENCH
+    /* Alice68 bench kernels (QEMU's Raspberry Pi 3), bench.nosd: no SD card
+       drivers in the ROM board. brcm-sdhc.device polls QEMU's SD controller
+       for ever, and the bench is for what comes after it (docs/SE-BRINGUP.md). */
+    {
+        extern const char *alice_bootargs(void);
+        if (strstr(alice_bootargs(), "bench.nosd"))
+        {
+            int out = 0;
+            for (int i=0; roms[i].rom_base; i++)
+            {
+                if (roms[i].rom_base != brcm_sdhc_device && roms[i].rom_base != brcm_emmc_device)
+                    roms[out++] = roms[i];
+            }
+            roms[out].rom_base = NULL;
+            kprintf("[BOARD] bench.nosd: no SD card drivers\n");
+        }
+    }
+#endif
+
     if (status)
     {
         /* room for it past the modules and the tree (a tree of 1 MB would be ten times today's) */

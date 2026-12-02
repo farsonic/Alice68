@@ -540,9 +540,11 @@ void secondary_boot(void)
         extern void aga_hvs_service(void);
         extern void aga_hdmi_service(void);
         kprintf("[BOOT] FRF v0.10.15: CPU2 standalone HVS/HDMI only; physical Amiga bus firewalled\n");
+        extern void aliceSeService(void);
         for (;;) {
             aga_hvs_service();
             aga_hdmi_service();
+            aliceSeService();      /* Alice68: the SE's screen (src/alice/se) */
             __asm__ volatile("yield");
         }
     }
@@ -845,6 +847,11 @@ void parse_cmdline(const char *cmdline)
         if ((t = find_token(cmdline, "aga.look=")))  frf_boot_look  = t[sizeof("aga.look=") - 1] - '0';
         if ((t = find_token(cmdline, "aga.scale=")))  frf_boot_scale = t[sizeof("aga.scale=") - 1] - '0';
         if (find_token(cmdline, "aga.nobootlog")) { extern volatile int frf_bootlog_on; frf_bootlog_on = 0; }
+    }
+    /* Alice68: alice68.board=se, the Macintosh SE as the board (src/alice/se) */
+    {
+        extern void aliceSeOptions(void);
+        aliceSeOptions();
     }
 #endif
     if (find_token(cmdline, "aga.nosandbox"))

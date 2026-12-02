@@ -2943,6 +2943,14 @@ void aga_chipset_main(void)
                 }
             }
             aga_video_set_live_page(aga_live_page(aga));      /* Frame blend: not that page */
+#ifdef FRF_VIRTUAL_AGA
+            {   /* Alice68 alice68.board=se: the frame for the SE's screen too,
+                   converted on core 2 (src/alice/se/alice_se.c) */
+                extern void aliceSeFrame(const uint32_t *frame, int woven);
+                int row = 0;
+                aliceSeFrame(aga_framebuffer(aga), aga_frame_woven(aga, &row));
+            }
+#endif
             aga_video_present(aga_framebuffer(aga), native);   /* completed frame; stable for 20 ms */
             uint32_t us = (uint32_t)(((cntvct() - t0) * 1000000u) / freq);
             aga_diag_set(AGA_D_FRAME_US, us);

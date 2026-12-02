@@ -71,6 +71,21 @@ void putByte(void *io_base, char chr)
     frf_bootlog_putc(chr);
     if (alice_klog_putc) alice_klog_putc(chr);
 #endif
+#ifdef ALICE68_BENCH
+    /* Alice68 bench kernels (QEMU): the log on the PL011 too, QEMU's serial
+       port. Never in a release: on a Pi the PL011 is the Bluetooth UART.
+       Only once setup_serial() has run: before it the peripherals are not
+       mapped yet. */
+    if (serial_up)
+    {
+        if (chr == '\n')
+            wr32le(PL011_0_BASE + PL011_DR, '\r');
+        wr32le(PL011_0_BASE + PL011_DR, chr);
+    }
+    /* ...and not bit-banged on the GPIO: the first lines come before the
+       peripherals are mapped, which a Pi ignores and QEMU faults on. */
+    return;
+#endif
 
     if (redirect)
     {

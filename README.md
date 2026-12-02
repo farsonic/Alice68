@@ -9,6 +9,12 @@ Downloads: [Releases](https://github.com/farsonic/Alice68/releases) ·
 What's new: [RELEASE-NOTES.md](RELEASE-NOTES.md) ·
 Maintaining it with Claude: [docs/USING-CLAUDE.md](docs/USING-CLAUDE.md)
 
+> **Experimental branch `experimental-se`: the Macintosh SE as Alice68's board.** With
+> `alice68.board=se` in `cmdline.txt`, a Raspberry Pi 3 or 4 on a PiStorm in a Mac SE's
+> 68000 socket becomes the Amiga, and its picture goes to the SE's own 512 x 342 screen.
+> In bring-up: it runs on a QEMU bench so far, not yet on an SE. The record of each step is
+> [docs/SE-BRINGUP.md](docs/SE-BRINGUP.md).
+
 Alice68 is named after Alice, the AGA chip that succeeded Agnus, and the 68k that
 Emu68 runs. It is a Pi 4 build of three projects, plus a Pi 4 USB stack of its own:
 
