@@ -22,6 +22,7 @@ build alice68-usb.device device_start.S alice68-usb.c lvo.S
 python3 -I folder/mkdiskicons.py out            # the volumes' Disk.info, for alice68hdf.device
 build alice68hdf.device hdf/hdf_start.S hdf/alice68hdf.c hdf/folders.c hdf/isos.c hdf/hdf_core.c hdf/fatfs.c hdf/iso9660.c hdf/exfat.c hdf/uaem.c hdf/cmdedit.c hdf/cardsvc.c out/disk_icons.c lvo.S
 build alice68net.device device_start.S net/alice68net.c wifi/lvox.S lvo.S
+build videocoreiv.buffer hdmi/hdmi_start.S hdmi/videocoreiv.c lvo.S     # the SE board's HDMI card, for PrismRTG
 # C:Alice68: the Shell command, one program with subcommands (alice68.c). Each subcommand is the
 # tool it was (Alice68-Status, Alice68-USBLog, ...): compiled alone, then all its symbols made
 # local but its main, so their own memcpy, dos, out ... do not meet.

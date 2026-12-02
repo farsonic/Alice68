@@ -25,7 +25,8 @@ through the SE's VIA, the speaker and SCSI. Those pieces are reused here as they
    Pi 3 kernel through FRF's TinyUSB host (step 9). Then the SE's ADB keyboard and mouse through
    its VIA (Aurora68's `psmac_adb.c`), fed into the virtual CIA and the mouse counters.
 5. **Sound.** Paula's output through the SE's sound buffer and speaker (Aurora68's ASC path).
-6. **HDMI** beside the SE's screen: the Pi's own output, already in Alice68.
+6. **HDMI** beside the SE's screen: a second screen for an RTG system. Alice68's HDMI card, a
+   Zorro II board, and `videocoreiv.buffer` for PrismRTG (step 18). Bench-tested; not yet on the SE.
 7. **SCSI.** An Amiga device for the SE's 5380, so the SE's own disks become Amiga drives.
 8. **Every Pi used so far:** 3B, 3B+, 3A+, Zero 2 W (the Pi 3 kernel), Pi 4 and CM4 (the Pi 4
    kernel).
@@ -499,3 +500,63 @@ the same after the idle state's own byte and after SendReset, and no longer writ
 data bytes (each byte's read of the shift register already re-arms it). The only IFR write left
 is the one at start-up. What the next trace should show: with nothing touched, `c0h07 d1L..`
 (the transceiver's time-out); with the mouse moved, `d1h.. d2h..` with its two bytes.
+
+## 18. HDMI as a second screen: Alice68's HDMI card and videocoreiv.buffer (2 December 2026)
+
+The owner wants PrismRTG's Workbench on HDMI and the chipset's picture on the SE. With
+`se.hdmi=rtg` (step 15) HDMI only showed the splash: PrismRTG never took it. Its
+`videocore.buffer` says why in its own strings: "not a VideoCore VI (Pi 4): leaving it to
+VideoCore.card". The SE's Pi is a 3B, a VideoCore IV.
+
+**The card.** HDMI is now a graphics card on the Amiga's bus, as the owner asked: a 64 KB
+Zorro II I/O board, manufacturer `0x6d73`, product `0x6c`, serial "HDMI" (`alice_hdmi.h`,
+`se/se_hdmi.c`). Kickstart configures it like the USB and network cards. The picture memory is
+not on the board: it is the VideoCore memory Emu68 already reserves (`vc4.mem=`, 32 MB by default
+on the SE board), at the same address for the 68k and the ARM. The board tells the driver where
+that memory is, how big the display is and which formats it shows. The driver writes which
+surface to show and the pointer: a request with a sequence number, odd while it is being
+written. Once a chipset frame, core 3 reads it (`aliceHdmiFrame`, called first thing in
+`aga_video_present`). While a surface is asked for, `aga_video_card` (arm/aga_hvs.c) builds the
+VideoCore IV display list in place of the AGA picture's. It uses the same two lists and the same
+switch as the AGA picture, so the two hand HDMI to each other like one owner. The list is one
+plane, unity or scaled to the display (whole display, its shape kept, or whole multiples), with
+the pointer as a second plane with its own alpha. Core 3 never waits for the HVS: when the last
+list has not been taken yet, the change waits for the next frame. The kernel scans out only the
+card's own memory: a request outside it is refused and logged.
+
+Formats: A8R8G8B8 (memory bytes A,R,G,B, the order the AGA picture already uses on the Pi 3,
+measured), plus B8G8R8A8 and R5G6B5PC with Linux vc4's pixel orders (not yet seen on a screen).
+No 256-colour mode: PrismRTG puts the Workbench in true colour.
+
+**The driver.** `amiga/hdmi/videocoreiv.c`, `videocoreiv.buffer`: PrismRTG's framebuffer-driver
+interface (its SDK's `framebuffer.h`, version 3). FBOpen finds the board with FindConfigDev and
+offers the display's own mode first, then the usual sizes that fit, scaled. FBShow,
+FBSetCursor/FBMoveCursor (64 x 64), FBWaitVBlank (the board's frame counter) and FBGetDisplay
+are implemented. Drawing is left to PrismRTG. The driver touches no VideoCore register and makes
+no mailbox call. PrismRTG finds it through `ENVARC:PrismRTG/CardDriver`
+(`LIBS:VideoBuffers/videocoreiv.buffer`).
+
+**Two screens.** By default the driver does not offer FBCAP_PASSTHRU. When a chipset screen comes
+to the front, HDMI keeps the card's screen and the SE shows the chipset's: two monitors.
+`hdmi.mirror` in `cmdline.txt` gives HDMI back to the chipset's picture instead, as on a
+one-monitor Amiga. `hdmi.cursor=off` drops the pointer plane (PrismRTG then draws the pointer
+itself). `hdmi.card=off` takes the board off the bus.
+
+**On the bench.** QEMU's Pi has no HVS, and its timer says VideoCore VI. Bench kernels build the
+list anyway, into nothing. The proof is the card's memory instead: dumped with QEMU's `pmemsave`,
+it held PrismRTG's Workbench at 640 x 480 in true colour. The floppy has room for PrismRTG once
+ARexx, Ed, Clock, More, DiskCopy and Format are taken off. `floppy.rw` (new, any kernel) makes the
+floppy from the card writable, with the writes kept in memory. Without it PrismRTG stopped at
+"Workbench3.1.4 is write protected" (its first-boot mode check writes ENVARC).
+
+The first runs ended in a "Program failed (#8000000B)" alert from PrismRTG right after FBOpen. A
+control run with PrismRTG's own `memory.buffer` worked, so the cause was in this driver.
+Disassembled, PrismRTG 0.3.1 formats "framebuffer %s (%s), interface %ld, caps %lx, ..." into a
+160-byte buffer on its stack. The device name "VideoCore IV (Raspberry Pi 3), Alice68 HDMI card"
+made the line longer than that and overwrote the return address. The name is now "VideoCore IV
+(Pi 3)". The overflow itself is PrismRTG's, worth fixing there. Calling the host's `FBT_Log`
+function was dropped too: called from the driver, PrismRTG's code would run with the driver's
+registers.
+
+What only the SE can show: the display list on a real VideoCore IV (the plane, the scaled path,
+the pointer plane), the colours of the 16-bit and B8G8R8A8 formats, and the speed.

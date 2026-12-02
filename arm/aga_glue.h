@@ -150,6 +150,19 @@ int  aga_video_init_at(uint8_t *fb_va, uintptr_t fb_phys);     /* core 0, at boo
 int  aga_video_init(void);
 void aga_video_present(const uint32_t *frame, int native_active); /* AGA_OUT_W x AGA_OUT_H, 0x00RRGGBB */
 void aga_video_set_window(int mode, int x, int y, int w, int h);  /* the windowed presentation rectangle */
+/* Alice68's HDMI card (third_party/Emu68/src/alice/se/se_hdmi.c): a surface in the VideoCore
+   memory scanned out on HDMI instead of the chipset's picture, with a pointer plane on top.
+   Core 3, from aga_video_present; NULL gives HDMI back. 0 shown (or nothing new), 1 not yet
+   (the HVS has not taken the last list: next frame), -1 cannot (no HVS, a VideoCore VI) */
+struct aga_card_view {
+    uint32_t addr, pitch, w, h;   /* the surface: its first pixel (bus = physical), bytes per row, size */
+    uint32_t fmt;                 /* 4 R5G6B5PC, 6 A8R8G8B8, 9 B8G8R8A8 (framebuffer.h FBFMT_*) */
+    uint32_t flags;               /* 1 integer, 2 keep the shape, 4 smooth (FBSF_*); 0 fill the display */
+    uint32_t cur_on, cur_addr, cur_pitch, cur_w, cur_h;   /* the pointer: A8R8G8B8 */
+    int32_t  cur_x, cur_y;        /* its top-left corner in the surface's pixels */
+};
+int  aga_video_card(const struct aga_card_view *v);
+void aga_video_display_size(uint32_t *w, uint32_t *h);
 void aga_video_set_zoom(int mode);   /* full screen: 0 whole overscan, 1 720x272, 2 640x256, 3 custom */
 void aga_video_cut_data(int d);      /* five more bits of a custom edge - $58C0 + E5(d) (aga_crop.h) */
 void aga_video_cut_store(int slot);  /* that edge: slot & 3 L T R B, + 4 NTSC - $5870 + E3(slot) */

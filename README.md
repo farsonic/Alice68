@@ -12,7 +12,8 @@ Maintaining it with Claude: [docs/USING-CLAUDE.md](docs/USING-CLAUDE.md)
 > **Experimental branch `experimental-se`: the Macintosh SE as Alice68's board.** With
 > `alice68.board=se` in `cmdline.txt`, a Raspberry Pi 3 or 4 on a PiStorm in a Mac SE's
 > 68000 socket becomes the Amiga, and its picture goes to the SE's own 512 x 342 screen.
-> In bring-up: it runs on a QEMU bench so far, not yet on an SE. The record of each step is
+> HDMI is a second screen there: Alice68's HDMI card on the Zorro bus and
+> `videocoreiv.buffer` for PrismRTG (step 18). In bring-up; the record of each step is
 > [docs/SE-BRINGUP.md](docs/SE-BRINGUP.md).
 
 Alice68 is named after Alice, the AGA chip that succeeded Agnus, and the 68k that

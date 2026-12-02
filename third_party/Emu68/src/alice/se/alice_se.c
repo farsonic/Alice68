@@ -144,6 +144,8 @@ void aliceSeOptions(void)
     if (!alice_board_se) {
         return;
     }
+    extern void aliceHdmiOptions(const char *cmdline);
+    aliceHdmiOptions(alice_bootargs());        // the HDMI card (se_hdmi.c)
     if ((v = bootValue("se.fit"))) {
         if (wordIs(v, "crop")) {
             se_fit = SE_FIT_CROP;
@@ -421,11 +423,17 @@ static void adbService(void)
     }
     uint32_t errors = adb_stats.errors;
     seAdbStep(adbMouse, adbKeyboard, &adb_stats);
-    // the first 120 transactions in full, and every 200th after: each flag's state, line and byte
+    // the first 120 transactions in full, every 200th after, and the first 60 that a device
+    // answered (its first data byte with the line high): each flag's state, line and byte
     static uint32_t traced;
-    if (traced < 120 || (adb_stats.talks % 200) == 0) {
+    static uint32_t answered;
+    const struct SeAdbTrace *t = seAdbTrace();
+    int has_answer = t->n >= 2 && t->flag[1].kind == 'd' && !t->flag[1].low;
+    if (traced < 120 || (adb_stats.talks % 200) == 0 || (has_answer && answered < 60)) {
         traced++;
-        const struct SeAdbTrace *t = seAdbTrace();
+        if (has_answer) {
+            answered++;
+        }
         char line[160];
         int k = 0;
         static const char HEX[] = "0123456789abcdef";

@@ -1563,6 +1563,7 @@ static void build_windowed_list(uint32_t block, uint32_t base, uintptr_t frame_p
 static int win_mode, win_x, win_y, win_w, win_h;
 static int cur_is_windowed, cur_x, cur_y, cur_w, cur_h;
 static int cur_black;       /* the live list of mine is the empty one (RGB port only) */
+static int cur_card;        /* the live list of mine is the HDMI card's (aga_video_card) */
 
 static void show(uintptr_t frame_phys)
 {
@@ -1580,7 +1581,7 @@ static void show(uintptr_t frame_phys)
     uint32_t live = reg_rd(REG_DISPLIST1);
     int same_geometry = cur_is_windowed == win_mode && cur_x == win_x && cur_y == win_y && cur_w == win_w && cur_h == win_h
                         && cur_zoom_gen == zoom_gen;
-    if (cur_list && live == cur_list && same_geometry && !cur_black && !cur_gpu) {
+    if (cur_list && live == cur_list && same_geometry && !cur_black && !cur_gpu && !cur_card) {
         /* page flip only; the windowed list shows the whole frame */
         dl_wr(ptr0_word, 0xc0000000UL | (uint32_t)(frame_phys + (cur_is_windowed ? win_off() : crop_off)));
         int sh = cur_is_windowed ? 0 : field_shift();
@@ -1626,6 +1627,7 @@ static void show(uintptr_t frame_phys)
     cur_list = block;
     cur_black = 0;
     cur_gpu = 0;
+    cur_card = 0;
     cur_is_windowed = win_mode; cur_x = win_x; cur_y = win_y; cur_w = win_w; cur_h = win_h;
     cur_zoom_gen = zoom_gen;
 }
@@ -1806,6 +1808,7 @@ static void hide(void)
     }
     cur_list = 0;
     cur_black = 0;
+    cur_card = 0;
     blend_at = 0;
     shown_now = shown_before = -1;      /* Frame blend: a new run of frames next time */
     cur_gpu = 0;
@@ -1846,6 +1849,184 @@ void aga_video_hide(void)
     hsync_park();               /* HDMI sync: the porch kept for the next game, or the mode's own */
     if (zoom_mode == 4) apply_crop();
     hide();
+}
+
+/* ---- Alice68's HDMI card ------------------------------------------------------
+   A surface of the card's memory on HDMI instead of the chipset's picture (the
+   SE board's second screen: src/alice/se/se_hdmi.c, amiga/hdmi/videocoreiv.c).
+   The same two lists and the same switch as show(), so the AGA picture and the
+   card hand HDMI to each other like one owner; built on core 3 only. VideoCore IV
+   only: the Pi 4 has PrismRTG's own videocore.buffer.
+
+   Formats, VideoCore IV numbers (Linux vc4_plane.c's table; its pixel orders are
+   named the other way round from the memory bytes, as ORDER_VC4_ARGB_BYTES says):
+   A8R8G8B8, memory bytes A,R,G,B, is the core's own (measured on a Pi 3);
+   B8G8R8A8 is Linux's ARGB8888 (order 3); R5G6B5PC is Linux's RGB565 (format 4,
+   order 2). */
+#define VC4_FMT_RGB565      4
+static struct aga_card_view card_key;
+static uint32_t card_builds;
+
+void aga_video_display_size(uint32_t *w, uint32_t *h)
+{
+    *w = video_ok ? disp_w : 0;
+    *h = video_ok ? disp_h : 0;
+}
+
+static int card_format(uint32_t fmt, uint32_t *hvs_fmt, uint32_t *order, uint32_t *bpp)
+{
+    switch (fmt) {
+    case 6: *hvs_fmt = FMT_RGBA8888;  *order = ORDER_VC4_ARGB_BYTES; *bpp = 4; return 1;
+    case 9: *hvs_fmt = FMT_RGBA8888;  *order = 3;                    *bpp = 4; return 1;
+    case 4: *hvs_fmt = VC4_FMT_RGB565; *order = 2;                   *bpp = 2; return 1;
+    default: return 0;
+    }
+}
+
+/* Where the surface goes on the display: the whole display, its shape kept, or
+   whole multiples (centred, black round it); unity when it is the display's size */
+static void card_fit(const struct aga_card_view *v, int *dx, int *dy, int *dw, int *dh)
+{
+    int sw = (int)v->w, sh = (int)v->h, W = (int)disp_w, H = (int)disp_h;
+    *dw = W;
+    *dh = H;
+    if (v->flags & 1) {
+        int k = W / sw < H / sh ? W / sw : H / sh;
+        if (k >= 1) {
+            *dw = sw * k;
+            *dh = sh * k;
+        } else if ((int64_t)sw * H > (int64_t)sh * W) {
+            *dh = (int)((int64_t)sh * W / sw);
+        } else {
+            *dw = (int)((int64_t)sw * H / sh);
+        }
+    } else if (v->flags & 2) {
+        if ((int64_t)sw * H > (int64_t)sh * W) {
+            *dh = (int)((int64_t)sh * W / sw);
+        } else {
+            *dw = (int)((int64_t)sw * H / sh);
+        }
+    }
+    if (*dw < 1) *dw = 1;
+    if (*dh < 1) *dh = 1;
+    *dx = (W - *dw) / 2;
+    *dy = (H - *dh) / 2;
+}
+
+static void build_card_list(uint32_t block, const struct aga_card_view *v)
+{
+    uint32_t hvs_fmt, order, bpp;
+    card_format(v->fmt, &hvs_fmt, &order, &bpp);
+    int dx, dy, dw, dh;
+    card_fit(v, &dx, &dy, &dw, &dh);
+    uint32_t o = block + 1;
+    uint32_t ctl = CTL_VALID | CTL_ALPHA_EXPAND | CTL_RGB_EXPAND | CTL_FORMAT(hvs_fmt) | CTL_PIXEL_ORDER(order);
+    if (dw == (int)v->w && dh == (int)v->h) {
+        /* unity: POS0, POS2, POS3, PTR0, PTRCTX0, PITCH0 */
+        ctl |= CTL_UNITY_VC4;
+        dl_wr(o++, VC4_POS0(dx, dy));
+        dl_wr(o++, (v->w & 0xfff) | ((v->h & 0xfff) << 16) | (1UL << 30));   /* alpha FIXED: opaque */
+        dl_wr(o++, 0xdeadbeefUL);
+        dl_wr(o++, 0xc0000000UL | v->addr);
+        dl_wr(o++, 0xdeadbeefUL);
+        dl_wr(o++, v->pitch);
+    } else {
+        /* scaled, as build_list: the kernels at KERNEL_WORD (the look's) */
+        uint32_t sx = (v->w << 16) / (uint32_t)dw;
+        uint32_t sy = (v->h << 16) / (uint32_t)dh;
+        dl_wr(o++, VC4_POS0(dx, dy));
+        dl_wr(o++, VC4_POS1(dw, dh));
+        dl_wr(o++, (v->w & 0xfff) | ((v->h & 0xfff) << 16) | (1UL << 30));
+        dl_wr(o++, 0xdeadbeefUL);
+        dl_wr(o++, 0xc0000000UL | v->addr);
+        dl_wr(o++, 0xdeadbeefUL);
+        dl_wr(o++, v->pitch);
+        dl_wr(o++, 0);                                  /* LBM: the only scaled plane */
+        dl_wr(o++, (sx << 8) | PPF_SCALER | PPF_PHASE);
+        dl_wr(o++, (sy << 8) | PPF_SCALER | PPF_PHASE);
+        dl_wr(o++, 0);
+        dl_wr(o++, KERNEL_WORD);
+        dl_wr(o++, KERNEL_WORD + KERNEL_WORDS);
+        dl_wr(o++, KERNEL_WORD);
+        dl_wr(o++, KERNEL_WORD + KERNEL_WORDS);
+    }
+    dl_wr(block, ctl | CTL_WORDS(o - block));
+    if (v->cur_on && v->cur_w && v->cur_h) {
+        /* the pointer, unscaled, where its surface position lands; cut at the display's edges */
+        int px = dx + (int)(((int64_t)v->cur_x * dw) / (int)v->w);
+        int py = dy + (int)(((int64_t)v->cur_y * dh) / (int)v->h);
+        int cw = (int)v->cur_w, ch = (int)v->cur_h;
+        uint32_t a = v->cur_addr;
+        if (px < 0) { a += (uint32_t)(-px) * 4u; cw += px; px = 0; }
+        if (py < 0) { a += (uint32_t)(-py) * v->cur_pitch; ch += py; py = 0; }
+        if (px + cw > (int)disp_w) cw = (int)disp_w - px;
+        if (py + ch > (int)disp_h) ch = (int)disp_h - py;
+        if (cw > 0 && ch > 0) {
+            uint32_t p = o++;
+            dl_wr(o++, VC4_POS0(px, py));
+            dl_wr(o++, ((uint32_t)cw & 0xfff) | (((uint32_t)ch & 0xfff) << 16));   /* alpha from the pixels */
+            dl_wr(o++, 0xdeadbeefUL);
+            dl_wr(o++, 0xc0000000UL | a);
+            dl_wr(o++, 0xdeadbeefUL);
+            dl_wr(o++, v->cur_pitch);
+            dl_wr(p, CTL_VALID | CTL_WORDS(o - p) | CTL_UNITY_VC4 | CTL_ALPHA_EXPAND | CTL_RGB_EXPAND
+                     | CTL_FORMAT(FMT_RGBA8888) | CTL_PIXEL_ORDER(ORDER_VC4_ARGB_BYTES));
+        }
+    }
+    dl_wr(o++, LIST_END);
+}
+
+static int card_same(const struct aga_card_view *a, const struct aga_card_view *b)
+{
+    const uint32_t *x = (const uint32_t *)a, *y = (const uint32_t *)b;
+    for (unsigned i = 0; i < sizeof *a / 4; i++) {
+        if (x[i] != y[i]) return 0;
+    }
+    return 1;
+}
+
+int aga_video_card(const struct aga_card_view *v)
+{
+#ifndef ALICE68_BENCH
+    if (!video_ok || hvs_gen != 4) return -1;
+#else
+    if (!video_ok) return -1;           /* QEMU says VideoCore VI and has no HVS: the words go nowhere */
+#endif
+    if (!v) {
+        if (cur_card) hide();
+        return 0;
+    }
+    uint32_t hvs_fmt, order, bpp;
+    if (!card_format(v->fmt, &hvs_fmt, &order, &bpp) || v->w < 1 || v->h < 1 || v->w > 4095 || v->h > 4095) return -1;
+    uint32_t live = reg_rd(REG_DISPLIST1);
+    if (cur_card && cur_list && live == cur_list && card_same(v, &card_key)) return 0;
+    if (!cur_card) {
+        static int said;
+        if (!said) {
+            said = 1;
+            kprintf("[AGA] HDMI card: %ux%u format %u on the display's %ux%u\n", v->w, v->h, v->fmt, disp_w, disp_h);
+#ifdef FRF_VIRTUAL_AGA
+            extern void frf_splash_first_frame(void);
+            frf_splash_first_frame();       /* the splash stops drawing: HDMI is the card's */
+#endif
+        }
+    }
+    if (live != LIST_A && live != LIST_B) saved_list = live;
+    dl_borrow();
+    uint32_t block = (cur_list == LIST_A) ? LIST_B : LIST_A;
+    /* never wait here (core 3 runs the chipset): the HVS still on the list two switches
+       ago means the last one is not taken yet - this frame's change waits for the next */
+    if (cur_list && reg_rd(REG_DISPLACT1) == block) return 1;
+    build_card_list(block, v);
+    reg_wr(REG_DISPLIST1, block);
+    cur_list = block;
+    cur_card = 1;
+    cur_black = 0;
+    cur_gpu = 0;
+    cur_zoom_gen = -1;                  /* the AGA picture rebuilds its list when it comes back */
+    card_key = *v;
+    card_builds++;
+    return 0;
 }
 
 /* Live read, from the diagnostic dump path: whatever the HVS is scanning
@@ -2427,6 +2608,12 @@ void aga_video_present(const uint32_t *frame, int native_active)
 {
     if (!video_ok) return;
 #ifdef FRF_VIRTUAL_AGA
+    /* Alice68's HDMI card (se_hdmi.c): while the RTG system shows a surface there,
+       HDMI is the card's and this frame goes to the SE's screen only */
+    {
+        extern int aliceHdmiFrame(void) __attribute__((weak));
+        if (aliceHdmiFrame && aliceHdmiFrame()) return;
+    }
     /* Alice68's SE board with se.hdmi=rtg: the chipset's picture goes to the
        SE's screen only, and HDMI is left to the RTG system's own display list
        (PrismRTG's videocore.buffer, say): two screens (src/alice/se/alice_se.c) */

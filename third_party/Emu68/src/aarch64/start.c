@@ -627,6 +627,9 @@ uint8_t slot_set = 0;
 
 void force_pistorm_model(uint8_t model);
 
+#ifdef FRF_VIRTUAL_AGA
+static int alice_floppy_rw;     /* floppy.rw (parse_cmdline) */
+#endif
 void parse_cmdline(const char *cmdline)
 {
     const char *tok;
@@ -856,6 +859,8 @@ void parse_cmdline(const char *cmdline)
             int n = t[sizeof("floppy.speed=") - 1] - '0';
             if (n >= 1 && n <= 8) alice_floppy_speed = n;
         }
+        /* floppy.rw: the floppy from the card writable (the writes stay in memory) */
+        if (find_token(cmdline, "floppy.rw")) alice_floppy_rw = 1;
     }
     /* Alice68: alice68.board=se, the Macintosh SE as the board (src/alice/se) */
     {
@@ -2200,7 +2205,7 @@ void boot(void *dtree)
         rom_mapped = 1;
 #ifdef FRF_VIRTUAL_AGA
         if (frf_boot_adf && frf_boot_adf_size) {
-            int dr = aga_boot_insert_adf(0, frf_boot_adf, frf_boot_adf_size, 1);
+            int dr = aga_boot_insert_adf(0, frf_boot_adf, frf_boot_adf_size, !alice_floppy_rw);
             kprintf("[BOOT] FRF v0.8.1: SD DF0 insert rc=%d\n", dr);
         }
 #endif
