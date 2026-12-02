@@ -8,3 +8,5 @@ X=../../third_party/Emu68/src/alice/se
 out=${TMPDIR:-/tmp}/alice68-se-test
 cc -std=gnu11 -O1 -Wall -Wextra -Werror -fsanitize=address,undefined -I$X -o "$out" se_test.c $X/se_screen.c
 "$out" "$@"
+cc -std=gnu11 -O1 -Wall -Wextra -Werror -Wno-unused-function -Wno-unused-variable -fsanitize=address,undefined -I$X -o "$out-adb" adb_test.c $X/se_adb.c
+"$out-adb"

@@ -25,11 +25,14 @@
 //                          held for half a second (until then 98,18,640,256: a PAL Workbench)
 //   se.ram=KB              the SE's own memory, 1024, 2048, 2560 or 4096 (default): its screen
 //                          buffer starts 0x5900 bytes below the top (Aurora68's psmac_board_se.c)
+//   se.adb=off             leave the SE's ADB keyboard and mouse alone (se_adb.c polls them through
+//                          the SE's VIA otherwise: port B bits 4-5, the shift register, ACR's shift bits)
 //   se.bus=off             never touch the SE's bus: no reset, no reads, no screen writes (the
 //                          picture is converted and counted, HDMI shows the Amiga as usual)
 
 #include <stdint.h>
 #include "se_screen.h"
+#include "se_adb.h"
 #ifndef ALICE68_BENCH
 #include "ps_protocol.h"
 #endif
@@ -53,6 +56,7 @@ static int pan_x;
 static int pan_y;
 static uint32_t se_ram_kb = 4096;
 static int bus_off;                     // se.bus=off
+static int adb_off;                     // se.adb=off
 
 // the frame core 3 handed over: stable for 20 ms after it is published
 static const uint32_t *volatile frame_now;
@@ -162,6 +166,9 @@ void aliceSeOptions(void)
         if (readNumbers(v, n, 1) == 1 && (n[0] == 1024 || n[0] == 2048 || n[0] == 2560 || n[0] == 4096)) {
             se_ram_kb = (uint32_t)n[0];
         }
+    }
+    if ((v = bootValue("se.adb")) && wordIs(v, "off")) {
+        adb_off = 1;
     }
     if ((v = bootValue("se.bus")) && wordIs(v, "off")) {
         bus_off = 1;
@@ -342,6 +349,73 @@ static void seBusStart(void)
 static void sendRow(int y, const uint8_t *bits);
 
 #ifndef ALICE68_BENCH
+// ---- the SE's ADB keyboard and mouse (se_adb.c), on this core with the bus ----
+#define SE_VIA_REG(reg) (0xEFE1FEu + ((uint32_t)(reg) << 9))
+
+static uint8_t viaRead(int reg)
+{
+    return (uint8_t)ps_read_8(SE_VIA_REG(reg));
+}
+
+static void viaWrite(int reg, uint8_t value)
+{
+    ps_write_8(SE_VIA_REG(reg), value);
+}
+
+static uint64_t nowUs(void)
+{
+    uint64_t t;
+    uint64_t hz;
+    __asm__ volatile("mrs %0, CNTVCT_EL0" : "=r"(t));
+    __asm__ volatile("mrs %0, CNTFRQ_EL0" : "=r"(hz));
+    return t / (hz / 1000000u);
+}
+
+static const struct SeAdbIo ADB_IO = { viaRead, viaWrite, nowUs };
+extern void aga_virtual_mouse_update(int dx, int dy, unsigned buttons);
+extern void frf_native_usb_keyboard_boot_report(const uint8_t report[8]) __attribute__((weak));
+static struct SeAdbStats adb_stats;
+static int adb_up;
+static uint64_t adb_next;
+static uint32_t adb_fail_run;
+
+static void adbKeyboard(const uint8_t r[8])
+{
+    if (frf_native_usb_keyboard_boot_report) {
+        frf_native_usb_keyboard_boot_report(r);
+    }
+}
+
+// Every 6 ms, the mouse and the keyboard in turn; after ten polls in a row the
+// transceiver does not clock, once a second, and the log says so once.
+static void adbService(void)
+{
+    uint64_t now = nowUs();
+    if (adb_off || now < adb_next) {
+        return;
+    }
+    if (!adb_up) {
+        seAdbInit(&ADB_IO);
+        adb_up = 1;
+        kprintf("[SE] ADB: polling the SE's keyboard (address 2) and mouse (address 3) through its VIA\n");
+    }
+    uint32_t errors = adb_stats.errors;
+    seAdbStep(aga_virtual_mouse_update, adbKeyboard, &adb_stats);
+    if (adb_stats.errors != errors) {
+        if (++adb_fail_run == 10) {
+            kprintf("[SE] ADB: the transceiver does not answer (10 polls): trying once a second\n");
+        }
+    } else {
+        if (adb_fail_run >= 10) {
+            kprintf("[SE] ADB: the transceiver answers again\n");
+        }
+        adb_fail_run = 0;
+    }
+    adb_next = now + (adb_fail_run >= 10 ? 1000000u : 6000u);
+}
+#endif
+
+#ifndef ALICE68_BENCH
 // The test card, sent once when the bus comes up and held for 5 s: white,
 // a black frame 8 pixels wide, a grey checker band across the middle and a
 // black cross. Kickstart's first frames are all black, which on an SE looks
@@ -460,6 +534,11 @@ void aliceSeHeartbeat(void)
             seq, seq - seq_before, frames_converted, rows_sent, rows_sent - rows_before, win_w, win_h, win_x, win_y, step);
     seq_before = seq;
     rows_before = rows_sent;
+#ifndef ALICE68_BENCH
+    kprintf("[SE] adb: %s, talks %u, mouse reports %u, key reports %u, errors %u\n",
+            adb_off ? "off (se.adb=off)" : adb_up ? (adb_fail_run >= 10 ? "no answer" : "polling") : "not started",
+            adb_stats.talks, adb_stats.mouse_reports, adb_stats.key_reports, adb_stats.errors);
+#endif
 
     // the Amiga's side: is a display on, is the floppy being read, is the 68k
     // polling the drive (core/src/disk.c, arm/aga_glue.c)
@@ -519,6 +598,9 @@ void aliceSeService(void)
             testCard();
             return;
         }
+    }
+    if (bus_up) {
+        adbService();
     }
 #endif
     for (int w = 0; w < SE_DIRTY_WORDS; w++) {

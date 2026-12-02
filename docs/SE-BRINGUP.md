@@ -414,3 +414,29 @@ the SE:
 
 It is to be written and tested first against Aurora68's model of the SE's transceiver
 (`tools/adb_test.c`) and its record of how the ROM drives it (docs/08 item 151).
+
+## 14. The SE's ADB keyboard and mouse (2 December 2026)
+
+The hardfile boots Workbench in seconds on the SE (the owner: "that boots fast").
+
+`src/alice/se/se_adb.c` is an ADB host for the SE's own keyboard and mouse. It drives the SE's
+transceiver through the VIA the way the Mac ROM does (Aurora68's docs/08 item 151):
+
+- Talk register 0 to the mouse (3) and the keyboard (2) in turn, every 6 ms, from core 2;
+- the data states read until the transceiver's line ends them;
+- an answer the transceiver autopolled while idle read as the last device's.
+
+The mouse's 7-bit deltas and button go to the Amiga's mouse port (`aga_virtual_mouse_update`).
+The keyboard's ADB codes become HID usages (the inverse of Aurora68's tested table) and boot
+reports, the path Bluetooth keyboards take; Caps Lock's lock is a press and release each way.
+
+It touches VIA port B bits 4-5 (made outputs, the other bits kept), the shift register, ACR's
+shift bits (the timer bits kept) and IFR bit 2. `se.adb=off` turns it off. After ten polls in a
+row the transceiver does not clock, it polls once a second and says so. The heartbeat has an
+`[SE] adb:` line with its counts.
+
+`tools/se-test/run.sh` now also runs `adb_test.c`: the host against Aurora68's model of the VIA
+and transceiver, with a real keyboard and mouse behind it, in three variants (plain, MAME's
+model, a real transceiver's idle event). The scenes cover nothing to say, mouse movement and
+button, keys and modifiers, the autopoll's answer while idle and a service request. All 34
+checks pass.
