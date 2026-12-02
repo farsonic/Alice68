@@ -7,9 +7,10 @@
 //
 // Core 3 (the chipset loop) hands each finished frame over (aliceSeFrame);
 // core 2 converts it into the SE's one bit per pixel (se_screen.c), finds the
-// rows that changed and sends only those (aliceSeService). On a bench kernel
-// (ALICE68_BENCH, QEMU's Raspberry Pi 3) they go to the Pi's frame buffer,
-// so the bench shows what the SE would show; the SE's own bus comes next.
+// rows that changed and sends only those (aliceSeService). On a Pi they go
+// over the PiStorm into the SE's screen buffer, core 2 being the only core on
+// the bus (seBusStart); on a bench kernel (ALICE68_BENCH, QEMU's Raspberry
+// Pi 3) they go to the Pi's frame buffer, so the bench shows what the SE would.
 //
 // Options (cmdline.txt):
 //   alice68.board=se       the SE board (alice68.board=solo, the default, is the Pi alone)
@@ -22,14 +23,22 @@
 //   se.window=X,Y,W,H      a fixed window, in the chipset's 800 x 286 frame, doubled down the frame
 //                          when interlaced; without it the screen's own display window, once it has
 //                          held for half a second (until then 98,18,640,256: a PAL Workbench)
+//   se.ram=KB              the SE's own memory, 1024, 2048, 2560 or 4096 (default): its screen
+//                          buffer starts 0x5900 bytes below the top (Aurora68's psmac_board_se.c)
 
 #include <stdint.h>
 #include "se_screen.h"
+#ifndef ALICE68_BENCH
+#include "ps_protocol.h"
+#endif
 
 extern void kprintf(const char *format, ...);
 extern const char *alice_bootargs(void);
 
 int alice_board_se;
+// set while the PiStorm's lines belong to the bus: the log is not bit-banged
+// on GPIO 14, one of its data lines (support_rpi.c putByte)
+volatile int alice_gpio_log_off;
 
 static int se_fit = SE_FIT_SCALE;
 static int se_tone = SE_TONE_MAC;
@@ -40,6 +49,7 @@ static int win_w = 640;
 static int win_h = 256;
 static int pan_x;
 static int pan_y;
+static uint32_t se_ram_kb = 4096;
 
 // the frame core 3 handed over: stable for 20 ms after it is published
 static const uint32_t *volatile frame_now;
@@ -142,6 +152,12 @@ void aliceSeOptions(void)
             win_w = n[2];
             win_h = n[3];
             win_fixed = 1;
+        }
+    }
+    if ((v = bootValue("se.ram"))) {
+        int n[1];
+        if (readNumbers(v, n, 1) == 1 && (n[0] == 1024 || n[0] == 2048 || n[0] == 2560 || n[0] == 4096)) {
+            se_ram_kb = (uint32_t)n[0];
         }
     }
     if ((v = bootValue("se.pan"))) {
@@ -262,13 +278,49 @@ static void benchFrame(void)
 }
 #endif
 
+#ifndef ALICE68_BENCH
+// The SE's main screen buffer: 21,888 bytes, 0x5900 below the top of its RAM.
+static uint32_t screenBase(void)
+{
+    return (se_ram_kb << 10) - 0x5900;
+}
+
+static int bus_up;
+
+// Core 2, once: the PiStorm's lines become the SE's bus. Emu68's own set-up
+// of the classic PiStorm (FRF's standalone start leaves it out), a reset of
+// the SE, then one read of the ROM's own space ($400000), which moves the
+// ROM overlay away and puts the SE's RAM back at 0, where its screen buffer
+// is (Aurora68's psmac_board_se.c, se_overlay_off). One word of the buffer
+// is written and read back, to say in the log whether the SE answers.
+static void seBusStart(void)
+{
+    kprintf("[SE] taking the PiStorm's lines for the SE's bus (log no longer on GPIO 14)\n");
+    alice_gpio_log_off = 1;
+    ps_setup_protocol();
+    ps_reset_state_machine();
+    ps_pulse_reset();
+    (void)ps_read_16(0x400000);
+    uint32_t base = screenBase();
+    uint32_t old = ps_read_16(base) & 0xffff;
+    ps_write_16(base, 0x5aa5);
+    uint32_t got = ps_read_16(base) & 0xffff;
+    ps_write_16(base, old);
+    kprintf("[SE] SE bus up: %u KB, screen buffer at $%06x; test word %s (read $%04x)\n",
+            se_ram_kb, base, got == 0x5aa5 ? "read back as written" : "NOT read back", got);
+    bus_up = 1;
+}
+#endif
+
 static void sendRow(int y, const uint8_t *bits)
 {
 #ifdef ALICE68_BENCH
     benchRow(y, bits);
 #else
-    (void)y;
-    (void)bits;
+    uint32_t at = screenBase() + (uint32_t)y * SE_ROW_BYTES;
+    for (int i = 0; i < SE_ROW_BYTES; i += 2) {
+        ps_write_16(at + i, ((uint32_t)bits[i] << 8) | bits[i + 1]);
+    }
 #endif
     rows_sent++;
 }
@@ -350,6 +402,13 @@ void aliceSeService(void)
     }
 #ifdef ALICE68_BENCH
     benchFrame();
+#else
+    if (!bus_up) {
+        if (!shadow_valid) {
+            return;                 // the bus is taken with the first picture, after the boot's own use of the pins
+        }
+        seBusStart();
+    }
 #endif
     for (int w = 0; w < SE_DIRTY_WORDS; w++) {
         uint32_t bits = __atomic_exchange_n(&dirty[w], 0, __ATOMIC_ACQ_REL);

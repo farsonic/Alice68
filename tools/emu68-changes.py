@@ -75,7 +75,7 @@ WHY = {   # files changed since the import: (layer, what and why)
     'src/raspi/start_rpi64.c': [('frf', 'the standalone start: no PiStorm probe, the virtual machine set up'),
                                 ('alice', 'the Pi 4 boot: the splash (status strip, log panels, animation; "based on Emu68" from the version string), the boot log, starting the xHCI driver and the network card')],
     'src/raspi/support_rpi.c': [('frf', 'the boot log on screen'),
-                                ('alice', 'every kernel log line also into the USB card\'s log ring (for `Alice68-USBLog` and `Alice68-Monitor`); on bench kernels the log on the PL011, QEMU\'s serial port, instead of the GPIO')],
+                                ('alice', 'every kernel log line also into the USB card\'s log ring (for `Alice68-USBLog` and `Alice68-Monitor`); on bench kernels the log on the PL011, QEMU\'s serial port, instead of the GPIO; on the SE board no bit-banged log once the PiStorm\'s lines are the SE\'s bus')],
 }
 NEW_WHY = {   # new files, by the start of their path: (what, whose)
     'third_party/tinyusb/': ('TinyUSB, the USB host stack FRF uses on the Pi\'s USB-C port (MIT)', 'frf'),

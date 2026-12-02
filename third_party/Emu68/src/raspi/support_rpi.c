@@ -70,6 +70,13 @@ void putByte(void *io_base, char chr)
 #ifdef FRF_VIRTUAL_AGA
     frf_bootlog_putc(chr);
     if (alice_klog_putc) alice_klog_putc(chr);
+    /* Alice68's SE board (src/alice/se): once the PiStorm's lines are the
+       SE's bus, GPIO 14 is one of its data lines, so no bit-banged log */
+    {
+        extern volatile int alice_gpio_log_off;
+        if (alice_gpio_log_off)
+            return;
+    }
 #endif
 #ifdef ALICE68_BENCH
     /* Alice68 bench kernels (QEMU): the log on the PL011 too, QEMU's serial

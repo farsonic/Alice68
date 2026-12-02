@@ -242,3 +242,59 @@ real Pi 3. One screenshot caught a Shell scroll half-done: QEMU is slow enough t
 blitter mid-way, and the next frame put it right.
 
 **Next:** the mouse on the bench, then the SE's bus (the screen into the SE's memory, then ADB).
+
+## 10. The SE's bus: the screen into the SE's memory (2 December 2026)
+
+On a Pi, `alice68.board=se` now sends the changed rows over the PiStorm into the SE's screen
+buffer. Core 2 is the only core on the bus. It takes the bus when the first picture is ready,
+after the boot's own use of the pins (`seBusStart` in `alice_se.c`):
+
+1. The log stops being bit-banged on GPIO 14, one of the PiStorm's data lines
+   (`alice_gpio_log_off`, read by `support_rpi.c`). The log still goes to the splash and to the
+   USB card's log ring.
+2. Emu68's own set-up of the classic PiStorm runs: `ps_setup_protocol`, the state machine reset,
+   a reset pulse. FRF's standalone start leaves these out.
+3. One read at $400000 moves the SE's ROM overlay away and puts its RAM back at 0, as Aurora68's
+   `se_overlay_off` does.
+4. A test word is written to the screen buffer and read back. The log says whether the SE
+   answered.
+5. Each changed row is 32 word writes to the screen buffer, 0x5900 bytes below the top of the
+   SE's RAM (`se.ram=1024|2048|2560|4096`, default 4096, as Aurora68's `mac.seram`).
+
+Bench kernels keep drawing into the Pi's frame buffer instead. **None of this has run on an SE
+yet**; the steps are Aurora68's, which do.
+
+### Trying it on the SE
+
+The SD card (FAT):
+
+- **The Raspberry Pi 3's firmware:** `bootcode.bin`, `start.elf`, `fixup.dat` and
+  `bcm2710-rpi-3-b.dtb` (or `-b-plus`, `-3a-plus`, `bcm2710-rpi-zero-2-w.dtb`).
+- **`kernel8.img`:** from `USB=1 bash tools/build-alice68-se.sh` (`dist/se/kernel8.img`).
+- **`config.txt`:**
+
+  ```ini
+  kernel=kernel8.img
+  arm_64bit=1
+  disable_splash=1
+  initramfs kickwb.rom followkernel
+  ```
+
+- **`cmdline.txt`:** `alice68.board=se` (and `se.ram=2560` for a 2.5 MB SE).
+- **`kickwb.rom`:** your Kickstart and the Workbench floppy joined. Use
+  `tools/se-bench-disk.sh` for a Workbench that fits the SE's screen. Plain
+  `cat kick.rom Workbench.adf` works too, at 640 x 256 with a black band above and below.
+
+What should happen:
+
+- The SE's screen shows Kickstart's insert-disk picture, then Workbench.
+- HDMI, if a screen is attached, shows the same.
+- A USB keyboard and mouse on the Pi drive it.
+
+What might not:
+
+- **The compiler.** Aurora68's notes record that a kernel built with a newer GCC failed on an SE
+  while the GCC 13 build worked (27 November 2026, cause unknown). Alice68 needs GCC 15, because
+  GCC 14 miscompiles its vector code. If the Pi starts but the SE shows nothing, this is one
+  suspect.
+- **The test word.** If its read-back fails, the bus or the memory size is wrong.
