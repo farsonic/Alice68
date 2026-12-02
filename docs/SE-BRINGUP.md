@@ -644,3 +644,11 @@ exec accelerator switched on), with `ENVARC:PrismOS/CardDriver` naming `videocor
 `SecondDisplay` its unit 1. The package is also kept as `SYS:PrismOS-Package` (to update or remove
 PrismOS from the Amiga). The disks and PrismOS are the owner's and stay out of the repository.
 `tools/adf.py` gained `mkdir` for the bench floppy.
+
+On the bench (a cut-down floppy: NewIntuition, PrismLoadModule, videocoreiv.buffer, the spanning
+mode 2432 x 1080 saved, QEMU at 1920 x 1080), the first boot loaded NewIntuition and the machine
+reset once, as PrismLoadModule does. In the new session NewIntuition opened the HDMI card and its
+unit 1, showed 1920 x 1080 on HDMI from the 2432-wide screen, and called FBShowPlanes on the SE:
+512 x 342 from x = 1920, with the pointer set on HDMI. The SE showed the right end of the
+Workbench. Not tried on the bench: the whole hard disk (the bench boots floppies only), and the
+SE itself.
