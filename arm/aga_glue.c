@@ -2958,7 +2958,12 @@ void aga_chipset_main(void)
                     se_weave = 1;
                 }
                 int sok = aga_last_frame_window(aga, &sx0, &sx1, &sy0, &sy1);
-                aliceSeFrame(aga_framebuffer(aga), aga_frame_woven(aga, &row), sok, sx0, sx1, sy0, sy1);
+                int woven = aga_frame_woven(aga, &row);
+                const uint32_t *se_frame = aga_framebuffer(aga);
+                /* a woven frame is pages 0 and 1 as one, from page 0 (they lie one
+                   after the other, aga_hvs.c page_off), whichever page it ended on */
+                if (woven && aga_frame_page(aga) == 1) se_frame -= AGA_OUT_W * AGA_OUT_H;
+                aliceSeFrame(se_frame, woven, sok, sx0, sx1, sy0, sy1);
             }
 #endif
             aga_video_present(aga_framebuffer(aga), native);   /* completed frame; stable for 20 ms */
