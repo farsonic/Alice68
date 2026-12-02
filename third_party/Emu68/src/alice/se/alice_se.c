@@ -27,6 +27,8 @@
 //                          buffer starts 0x5900 bytes below the top (Aurora68's psmac_board_se.c)
 //   se.adb=off             leave the SE's ADB keyboard and mouse alone (se_adb.c polls them through
 //                          the SE's VIA otherwise: port B bits 4-5, the shift register, ACR's shift bits)
+//   se.hdmi=rtg            HDMI never shows the chipset's picture, only an RTG system's screen
+//                          (PrismRTG): the chipset on the SE, the card on HDMI, two screens
 //   se.bus=off             never touch the SE's bus: no reset, no reads, no screen writes (the
 //                          picture is converted and counted, HDMI shows the Amiga as usual)
 
@@ -41,6 +43,7 @@ extern void kprintf(const char *format, ...);
 extern const char *alice_bootargs(void);
 
 int alice_board_se;
+int alice_se_hdmi_rtg;                  // se.hdmi=rtg (aga_hvs.c aga_video_present)
 // set while the PiStorm's lines belong to the bus: the log is not bit-banged
 // on GPIO 14, one of its data lines (support_rpi.c putByte)
 volatile int alice_gpio_log_off;
@@ -166,6 +169,10 @@ void aliceSeOptions(void)
         if (readNumbers(v, n, 1) == 1 && (n[0] == 1024 || n[0] == 2048 || n[0] == 2560 || n[0] == 4096)) {
             se_ram_kb = (uint32_t)n[0];
         }
+    }
+    if ((v = bootValue("se.hdmi")) && wordIs(v, "rtg")) {
+        alice_se_hdmi_rtg = 1;
+        kprintf("[SE] se.hdmi=rtg: HDMI shows the RTG screen only, the chipset's picture goes to the SE\n");
     }
     if ((v = bootValue("se.adb")) && wordIs(v, "off")) {
         adb_off = 1;

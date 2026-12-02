@@ -2426,6 +2426,15 @@ static void hvs_check(void)
 void aga_video_present(const uint32_t *frame, int native_active)
 {
     if (!video_ok) return;
+#ifdef FRF_VIRTUAL_AGA
+    /* Alice68's SE board with se.hdmi=rtg: the chipset's picture goes to the
+       SE's screen only, and HDMI is left to the RTG system's own display list
+       (PrismRTG's videocore.buffer, say): two screens (src/alice/se/alice_se.c) */
+    {
+        extern int alice_se_hdmi_rtg;
+        if (alice_se_hdmi_rtg) native_active = 0;
+    }
+#endif
     calib_on = 0;      /* the sandbox has the pages now: a Position screen left up is over */
     if (crop_on) { crop_on = 0; apply_crop(); }   /* ...and a crop screen */
     /* No native display. Normally I hide the plane and let the RTG desktop

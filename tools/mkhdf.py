@@ -7,6 +7,7 @@ items:
     --adf IMAGE.adf[:DEST]            the floppy's whole tree into DEST (default: the root)
     --get IMAGE.adf:PATH:DEST         one file from a floppy to DEST
     --file LOCAL:DEST                 one file from the PC to DEST
+    --dir LOCAL:DEST                  a folder from the PC, with everything in it, into DEST
     --check                           afterwards read every file back and compare it
 
 The geometry is WinUAE's single-partition one, which alice68hdf.device (amiga/hdf/hdf_core.c,
@@ -266,6 +267,17 @@ def main(a):
             d, _, name = dest.rpartition('/')
             hf.put(hf.dir_of(d), name, data)
             want[dest.lower()] = data
+        elif opt == '--dir':
+            local, dest = arg.split(':')
+            for root, dirs, files in os.walk(local):
+                dirs.sort()
+                rel = os.path.relpath(root, local)
+                ddest = dest if rel == '.' else (dest + '/' + rel.replace(os.sep, '/')).strip('/')
+                dblk = hf.dir_of(ddest)
+                for f in sorted(files):
+                    data = open(os.path.join(root, f), 'rb').read()
+                    hf.put(dblk, f, data)
+                    want[(ddest + '/' + f).strip('/').lower()] = data
         elif opt == '--file':
             local, dest = arg.split(':')
             data = open(local, 'rb').read()
