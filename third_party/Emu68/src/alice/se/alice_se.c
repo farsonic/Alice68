@@ -35,6 +35,7 @@
 #include <stdint.h>
 #include "se_screen.h"
 #include "se_adb.h"
+#include "alice_hdmi.h"
 #ifndef ALICE68_BENCH
 #include "ps_protocol.h"
 #endif
@@ -601,6 +602,36 @@ void aliceSeHeartbeat(void)
             alice_bench_prb_last, alice_bench_pra);
 }
 
+extern int aliceHdmiSeView(struct ah_req *r, const uint32_t **cursor);
+
+// The pointer of the HDMI card's second display (unit 1) drawn into the SE's screen: its
+// pixels with more than half alpha, black where they are dark and white where they are light.
+static void drawCursor(uint8_t *out, const struct ah_req *r, const uint32_t *img)
+{
+    int cw = (int)(r->cur_w > AH_CURSOR_MAX ? AH_CURSOR_MAX : r->cur_w);
+    int ch = (int)(r->cur_h > AH_CURSOR_MAX ? AH_CURSOR_MAX : r->cur_h);
+    for (int y = 0; y < ch; y++) {
+        int sy = r->cur_y + y;
+        if (sy < 0 || sy >= SE_SCREEN_H) {
+            continue;
+        }
+        for (int x = 0; x < cw; x++) {
+            int sx = r->cur_x + x;
+            uint32_t px = img[y * (AH_CURSOR_PITCH / 4) + x];
+            if (sx < 0 || sx >= SE_SCREEN_W || (px >> 24) < 0x80) {
+                continue;
+            }
+            uint8_t *p = out + sy * SE_ROW_BYTES + (sx >> 3);
+            uint8_t bit = (uint8_t)(0x80 >> (sx & 7));
+            if (SE_LUMA(px) < 128) {
+                *p |= bit;
+            } else {
+                *p &= (uint8_t)~bit;
+            }
+        }
+    }
+}
+
 // Core 2, every turn of its loop.
 void aliceSeService(void)
 {
@@ -611,6 +642,31 @@ void aliceSeService(void)
     if (seq != frame_done) {
         frame_done = seq;
         followWindow();
+        // the HDMI card's second display: the SE's part of a Workbench spanning HDMI and the SE
+        struct ah_req card;
+        const uint32_t *card_cursor;
+        if (aliceHdmiSeView(&card, &card_cursor)) {
+            struct SeSource csrc = {
+                .pixels = (const uint32_t *)(uintptr_t)card.addr,
+                .pitch = (int)(card.pitch / 4),
+                .width = (int)card.width,
+                .height = (int)card.height,
+                .x = 0,
+                .y = 0,
+                .w = (int)card.width,
+                .h = (int)card.height,
+                .pan_x = 0,
+                .pan_y = 0,
+            };
+            seScreenConvert(&csrc, SE_FIT_CROP, se_tone, screen);
+            if (card.cur_on) {
+                drawCursor(screen, &card, card_cursor);
+            }
+            seScreenMark(screen, shadow, dirty, shadow_valid);
+            shadow_valid = 1;
+            frames_converted++;
+            goto converted;
+        }
         int woven = frame_woven;
         struct SeSource src = {
             .pixels = frame_now,
@@ -634,6 +690,7 @@ void aliceSeService(void)
             }
         }
     }
+converted:
 #ifdef ALICE68_BENCH
     benchFrame();
 #else

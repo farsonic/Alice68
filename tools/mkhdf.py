@@ -4,7 +4,8 @@
     python3 tools/mkhdf.py OUT.hdf SIZE_MB VOLUME_NAME [items...]
 
 items:
-    --adf IMAGE.adf[:DEST]            the floppy's whole tree into DEST (default: the root)
+    --adf IMAGE.adf[:DEST]            the floppy's whole tree into DEST (default: the root); folders
+                                      merge, and a file already there stays (so items given first win)
     --get IMAGE.adf:PATH:DEST         one file from a floppy to DEST
     --file LOCAL:DEST                 one file from the PC to DEST
     --dir LOCAL:DEST                  a folder from the PC, with everything in it, into DEST
@@ -55,6 +56,7 @@ class Hardfile:
         self.blocks = cyl * 32
         self.d = bytearray(self.blocks * BS)
         self.root = (RESERVED + self.blocks - 1) // 2
+        self.skipped = []                   # files a tree copy left out: one of that name was there
         nbm = (self.blocks - RESERVED + BM_LONGS * 32 - 1) // (BM_LONGS * 32)
         if nbm > 25:
             raise SystemExit('too big for a root without bitmap extension blocks (%d bitmap blocks)' % nbm)
@@ -189,6 +191,11 @@ class Hardfile:
                 sub = self.mkdir(dstdir, name, protect, stamp)
                 self.copy_tree(src, n, sub)
             elif st == ST_FILE:
+                if self.lookup(dstdir, name):
+                    # merging disks (Workbench and Extras both have Disk.info, Prefs.info, ...):
+                    # the first file of a name stays, as when the Installer is told not to replace
+                    self.skipped.append(name)
+                    continue
                 self.put(dstdir, name, src.read_file(n), protect, stamp)
 
     def finish(self):
@@ -256,7 +263,7 @@ def main(a):
             src = adf.Adf(img)
             hf.copy_tree(src, src.root, hf.dir_of(dest))
             for p, data in walk(src, src.root):
-                want[(dest + '/' + p).strip('/').lower()] = data
+                want.setdefault((dest + '/' + p).strip('/').lower(), data)   # the first one stays
         elif opt == '--get':
             img, path, dest = arg.split(':')
             src = adf.Adf(img)
@@ -290,6 +297,8 @@ def main(a):
     used = hf.blocks - sum(hf.free)
     print('%s: %d MB, %d blocks, root %d, %d bitmap blocks, %d blocks used, %d files' % (
         out, size, hf.blocks, hf.root, len(hf.bm), used, len(want)))
+    if hf.skipped:
+        print('left out, one of the name was there first: %s' % ' '.join(hf.skipped))
     if check:
         rd = Reader(out)
         got = {p.lower(): d for p, d in walk(rd, rd.root)}

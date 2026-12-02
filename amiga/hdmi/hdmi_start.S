@@ -61,6 +61,13 @@ stub_init:
         STUB    stub_fbflush, fb_flush
         STUB    stub_fbgetdisplay, fb_getdisplay
         STUB    stub_fbsetpower, fb_setpower
+        STUB    stub_fbfill, fb_fill
+        STUB    stub_fbcopy, fb_copy
+        STUB    stub_fbsync, fb_sync
+        STUB    stub_fbshowplanes, fb_showplanes
+        STUB    stub_fbblend, fb_blend
+        STUB    stub_fbblur, fb_blur
+        STUB    stub_fbres, fb_res
 
         .globl  endskip
 endskip:

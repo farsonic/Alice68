@@ -560,3 +560,50 @@ registers.
 
 What only the SE can show: the display list on a real VideoCore IV (the plane, the scaled path,
 the pointer plane), the colours of the 16-bit and B8G8R8A8 formats, and the speed.
+
+## 19. Both screens at once: the SE as the HDMI card's second display (2 December 2026)
+
+With step 18 the owner had Workbench on HDMI and a black SE. That is how an Amiga with a graphics
+card behaves: the Workbench screen is on the card, and the chipset has nothing to show. The owner
+expected both screens to be live. The owner also found that ScreenMode was missing from the
+hardfile: it was the Workbench floppy with the other disks in drawers, not a hard-disk install.
+
+**One Workbench over two screens.** PrismRTG can span one screen over two displays. Its strings
+and code show how. `ENV:PrismRTG/SecondDisplay` (or a list in `PrismRTG/Displays`) names a
+driver as `path,unit`, optionally followed by `left`, `above`, `below` or `at X Y` (right is the
+default). PrismRTG opens that unit with FBOpen. It accepts the unit when it can show memory outside
+its own (FBCAP_ANYMEMORY), or when its fd_Memory is the first display's. It then adds a mode named
+"WxH 2 displays" (ID `0x503F1000` plus the format class, `0x503F1303` for true colour). It also
+adds the second display's own modes (`0x5040xxxx`). The extra display is shown with
+**FBShowPlanes**, one plane: the screen's bitmap, its fs_OffsetX set to where that display's part
+begins.
+
+So the SE's screen is now **unit 1** of `videocoreiv.buffer`: "Macintosh SE", 512 x 342, A8R8G8B8
+only, the same memory as HDMI (unit 0), with FBCAP_PASSTHRU and a pointer. Its request is a second
+block on the HDMI card (`AH_OFF_REQ_SE`, pointer image at `AH_OFF_CURSOR_SE`). Core 2, which makes
+the SE's picture, takes that part of the card's memory in place of the chipset's frame (`aliceHdmiSeView`). A8R8G8B8
+words are the 0x..RRGGBB words the converter already reads (the alpha byte is ignored), so the
+same tone mapping and dither apply. The pointer is drawn in afterwards: its pixels with more than
+half alpha, black or white by brightness. When PrismRTG shows nothing there (FBShow(NULL)), the SE
+shows the chipset's picture again, so a game's screen still comes up on the SE.
+
+On the bench (HDMI 640 x 480): with `SecondDisplay` set to `LIBS:videocoreiv.buffer,1` and the
+Workbench in mode `0x503F1303` at 1152 x 480, PrismRTG showed 640 x 480 on HDMI from a 4608-byte
+row. It then called FBShowPlanes on unit 1: surface 1152 wide, fs_OffsetX 640. The SE's screen
+showed the right end of the Workbench title bar, the depth gadgets and the window's scroll bar, in
+black and white. Not yet tried, because the bench has no mouse: the pointer crossing to the SE.
+
+**A real install.** `tools/mkhdf.py` now merges trees: folders merge, and a file that is already
+there stays (logged), so items given first win. The hardfile is now built like the Installer's
+result:
+- Workbench and Extras merged in the root, which brings ScreenMode and the other preferences
+  editors, Tools, `L:` handlers and Ed;
+- the Storage disk as `SYS:Storage`;
+- the PAL and NTSC monitors in `DEVS:Monitors`;
+- the A1200 modules' icon.library and workbench.library;
+- Fonts and Locale;
+- the Install disk's `Startup-HardDrive` as `S:Startup-Sequence`;
+- PrismRTG, with `CardDriver` and `SecondDisplay` set in `ENVARC:PrismRTG`.
+
+After PrismRTG's first boot (Workbench on HDMI at the display's own size), the "WxH 2 displays"
+mode in ScreenMode spreads the Workbench over both screens.

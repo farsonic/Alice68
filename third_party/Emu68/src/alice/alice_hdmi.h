@@ -49,9 +49,19 @@
 #define AH_OPT_NOCURSOR   2u                // hdmi.cursor=off: no pointer plane, the RTG system draws it
 
 #define AH_CURSOR_MAX     64                // the pointer: up to 64 x 64, A8R8G8B8
-#define AH_OFF_REQ        0x80
+#define AH_OFF_REQ        0x80              // unit 0, HDMI
+#define AH_OFF_REQ_SE     0x100             // unit 1, the SE's own screen (struct ah_req too)
 #define AH_OFF_CURSOR     0x1000            // AH_CURSOR_MAX * AH_CURSOR_MAX * 4 bytes, rows of 256 bytes
+#define AH_OFF_CURSOR_SE  0x5000            // the SE's pointer image, the same way
 #define AH_CURSOR_PITCH   (AH_CURSOR_MAX * 4)
+
+// Unit 1: the SE's own 512 x 342 screen as a second display. PrismRTG spans one Workbench over
+// both (its "second display", ENV:PrismRTG/SecondDisplay "...videocoreiv.buffer,1"): the SE's
+// part of the screen, in the card's memory, is turned into the SE's black and white on core 2
+// (se/alice_se.c) in place of the chipset's picture, with the pointer drawn in. Off again
+// (on 0), the SE shows the chipset's picture.
+#define AH_SE_W           512
+#define AH_SE_H           342
 
 #ifndef __ASSEMBLER__
 #include <stdint.h>
@@ -72,7 +82,10 @@ struct ah_hdr {
     uint32_t errors;                        // requests refused
     uint32_t why;                           // the last refusal: 1 address, 2 size, 3 format, 4 pitch
     uint32_t options;                       // AH_OPT_*, from cmdline.txt
-    uint32_t reserved[16];
+    uint32_t se_w, se_h;                    // unit 1, the SE's screen (0: no such unit)
+    uint32_t se_state;                      // AH_ST_* of unit 1
+    uint32_t se_done_seq;                   // the last unit 1 request taken
+    uint32_t reserved[12];
 };
 
 // at AH_OFF_REQ, written by the 68k: seq odd while it writes, even (and new) when done

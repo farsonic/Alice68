@@ -50,6 +50,8 @@ static volatile uint8_t *ahb;                           // set once the board is
 static int shown;                                       // the card has HDMI
 static struct ah_req last;                              // the last whole request read
 static uint32_t said_refused;
+static struct ah_req last_se;                           // unit 1's last whole request (core 2)
+static int se_shown;
 static uint32_t options;                                // AH_OPT_* (aliceHdmiOptions)
 
 #define FORMATS (AH_FMT_MASK(AH_FMT_A8R8G8B8) | AH_FMT_MASK(AH_FMT_B8G8R8A8) | AH_FMT_MASK(AH_FMT_R5G6B5PC))
@@ -86,11 +88,15 @@ static void boardMap(struct ExpansionBoard *board)
     h->max_h = 4095;
     h->formats = FORMATS;
     h->options = options;
+    h->se_w = AH_SE_W;
+    h->se_h = AH_SE_H;
+    h->se_state = AH_ST_OFF;
     h->state = AH_ST_OFF;
     __asm__ volatile("dmb ish" ::: "memory");
     h->magic = AH_MAGIC;
     for (unsigned i = 0; i < sizeof last / 4; i++) {
         ((uint32_t *)&last)[i] = 0;
+        ((uint32_t *)&last_se)[i] = 0;
     }
     __atomic_store_n(&ahb, ah_mem, __ATOMIC_RELEASE);
     kprintf("[SE] HDMI card at $%08x: picture memory $%08x, %u MB, display %ux%u (videocoreiv.buffer finds it)\n",
@@ -242,5 +248,63 @@ int aliceHdmiFrame(void)
     }
     shown = 1;
     h->state = AH_ST_SHOWN;
+    return 1;
+}
+
+// Core 2, before each conversion for the SE's screen (se/alice_se.c): 1 while unit 1 asks for a
+// part of the card's memory to be shown there; *r is then that request (a surface of 32-bit
+// 0x..RRGGBB words, A8R8G8B8), *cursor its pointer image (AH_CURSOR_PITCH bytes a row).
+int aliceHdmiSeView(struct ah_req *r, const uint32_t **cursor)
+{
+    volatile uint8_t *b = __atomic_load_n(&ahb, __ATOMIC_ACQUIRE);
+    if (!b) {
+        return 0;
+    }
+    volatile struct ah_hdr *h = (volatile struct ah_hdr *)b;
+    volatile struct ah_req *q = (volatile struct ah_req *)(b + AH_OFF_REQ_SE);
+    uint32_t s1 = q->seq;
+    if (!(s1 & 1) && s1 != last_se.seq) {
+        struct ah_req n;
+        __asm__ volatile("dmb ish" ::: "memory");
+        for (unsigned i = 0; i < sizeof n / 4; i++) {
+            ((uint32_t *)&n)[i] = ((volatile uint32_t *)q)[i];
+        }
+        __asm__ volatile("dmb ish" ::: "memory");
+        if (q->seq == s1 && n.seq == s1) {
+            last_se = n;
+            h->se_done_seq = s1;
+        }
+    }
+    if (!last_se.on) {
+        if (se_shown) {
+            se_shown = 0;
+            kprintf("[SE] HDMI card: the SE's screen back to the chipset's picture\n");
+        }
+        h->se_state = AH_ST_OFF;
+        return 0;
+    }
+    uint32_t why = last_se.format != AH_FMT_A8R8G8B8 ? 3 : check(&last_se, h);
+    if (!why && (last_se.width > AH_SE_W || last_se.height > AH_SE_H)) {
+        why = 2;
+    }
+    if (why) {
+        if (h->se_state != AH_ST_REFUSED) {
+            h->errors++;
+            h->why = why;
+            kprintf("[SE] HDMI card: the SE's screen refused (reason %u): %ux%u format %u pitch %u at $%08x\n",
+                    why, last_se.width, last_se.height, last_se.format, last_se.pitch, last_se.addr);
+        }
+        h->se_state = AH_ST_REFUSED;
+        se_shown = 0;
+        return 0;
+    }
+    if (!se_shown) {
+        se_shown = 1;
+        kprintf("[SE] HDMI card: the SE's screen shows %ux%u from $%08x (a second display)\n",
+                last_se.width, last_se.height, last_se.addr);
+    }
+    h->se_state = AH_ST_SHOWN;
+    *r = last_se;
+    *cursor = (const uint32_t *)(ah_mem + AH_OFF_CURSOR_SE);
     return 1;
 }
