@@ -626,3 +626,21 @@ requests. After a bad screen: Ctrl-Amiga-Amiga, Shift held while booting, `HDMIL
 the bench, run from the boot Shell. The kernel also no longer shrinks a surface larger than the
 display: the VideoCore IV's scaler takes a source only as wide as its line buffer, so such a
 surface is shown 1:1 from its corner instead.
+
+## 20. PrismOS on the SE's hard disk (2 December 2026)
+
+The owner sent PrismOS 0.3.2, PrismRTG's larger sibling: its own intuition.library (NewIntuition,
+put into memory by PrismLoadModule and a reboot), PrismDesktop, PrismPrefs and Prefs/Screens. Its
+framebuffer interface is PrismRTG 0.3.1's (`framebuffer.h`, version 4), so `videocoreiv.buffer`
+(version 3: HDMI as unit 0, the SE as unit 1) works with it unchanged. Its settings moved from
+`ENV:PrismRTG/` to `ENV:PrismOS/` (`CardDriver`, `SecondDisplay`, `Displays`). Its videocore.buffer
+is for the Pi 4 and steps aside on a Pi 3.
+
+`tools/se-workbench-hdf.sh AMIGAOS-DIR OUT.hdf [PrismOS.zip]` now makes the SE's hard disk in one
+step: AmigaOS 3.1.4 laid out as its Installer would, Alice68's `C:HDMILog` and
+`LIBS:VideoBuffers/videocoreiv.buffer`, and PrismOS installed as its own PrismOS-Install installs
+it (the same files in the same places, the User-Startup block, NewIntuition, PrismDesktop and the
+exec accelerator switched on), with `ENVARC:PrismOS/CardDriver` naming `videocoreiv.buffer` and
+`SecondDisplay` its unit 1. The package is also kept as `SYS:PrismOS-Package` (to update or remove
+PrismOS from the Amiga). The disks and PrismOS are the owner's and stay out of the repository.
+`tools/adf.py` gained `mkdir` for the bench floppy.
