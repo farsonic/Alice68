@@ -18,8 +18,17 @@
 
 // How the Amiga's window is put on the SE's screen.
 enum SeFit {
-    SE_FIT_SCALE,       // the whole window, scaled to 512 x 342 (640 x 256 becomes 0.8 across, 1.34 down)
+    SE_FIT_SCALE,       // the whole window on the screen: 640 across becomes 512 (dark ink kept), lines
+                        // 1:1 when there are 342 or fewer (centred), reduced the same way when more
     SE_FIT_CROP,        // pixel for pixel: 512 x 342 of the window from (pan_x, pan_y)
+    SE_FIT_STRETCH,     // the whole window stretched to 512 x 342 (640 x 256: 0.8 across, 1.34 down)
+};
+
+// How the Amiga's colours become the SE's black and white.
+enum SeTone {
+    SE_TONE_MAC,        // light colours white, dark ones black, the rest dithered between: Workbench's
+                        // grey desktop comes out white and its blue a light grey, as on a Mac
+    SE_TONE_LINEAR,     // the luminance as it is, dithered
 };
 
 // The part of an AGA frame (0x00RRGGBB words) that is shown.
@@ -39,7 +48,7 @@ struct SeSource {
 // Converts the window into an SE screen (SE_SCREEN_BYTES at out), with an
 // ordered (Bayer 8 x 8) dither: a still picture gives the same bits every
 // frame, so only rows that really change are sent to the SE.
-void seScreenConvert(const struct SeSource *src, int fit, uint8_t *out);
+void seScreenConvert(const struct SeSource *src, int fit, int tone, uint8_t *out);
 
 // Compares a converted screen with the copy of what the SE has (shadow),
 // copies the rows that differ into it and sets their bits in dirty (bit y & 31

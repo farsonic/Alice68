@@ -2946,9 +2946,19 @@ void aga_chipset_main(void)
 #ifdef FRF_VIRTUAL_AGA
             {   /* Alice68 alice68.board=se: the frame for the SE's screen too,
                    converted on core 2 (src/alice/se/alice_se.c) */
-                extern void aliceSeFrame(const uint32_t *frame, int woven);
-                int row = 0;
-                aliceSeFrame(aga_framebuffer(aga), aga_frame_woven(aga, &row));
+                extern void aliceSeFrame(const uint32_t *frame, int woven, int win_ok, int x0, int x1, int y0, int y1);
+                extern int alice_board_se;
+                static int se_weave;
+                int row = 0, sx0, sx1, sy0, sy1;
+                if (alice_board_se && !se_weave) {
+                    /* the SE shows an interlaced screen line for line, so both
+                       fields as one frame: the flicker fixer on (this core
+                       owns the chipset; aga_flickerfix's lock is not needed) */
+                    aga_set_weave(aga, 1);
+                    se_weave = 1;
+                }
+                int sok = aga_last_frame_window(aga, &sx0, &sx1, &sy0, &sy1);
+                aliceSeFrame(aga_framebuffer(aga), aga_frame_woven(aga, &row), sok, sx0, sx1, sy0, sy1);
             }
 #endif
             aga_video_present(aga_framebuffer(aga), native);   /* completed frame; stable for 20 ms */
@@ -3271,8 +3281,14 @@ int aga_boot_insert_adf(int drive, const uint8_t *adf, uint32_t size, int wprot)
 }
 
 /* the virtual CIA-B PRB / CIA-A PRA disk lines (vectors.c frf_vcia_*) */
+#ifdef ALICE68_BENCH
+volatile uint32_t alice_bench_prb, alice_bench_pra; volatile uint8_t alice_bench_prb_last, alice_bench_pra_last;
+#endif
 void aga_virtual_disk_prb(uint8_t prb)
 {
+#ifdef ALICE68_BENCH
+    alice_bench_prb++; alice_bench_prb_last = prb;
+#endif
     if (!aga || !aga_disk_active(aga)) return;
     lock();
     aga_disk_cia_prb(aga, prb);
@@ -3286,6 +3302,9 @@ int aga_virtual_disk_pra(uint8_t *bits)
     lock();
     r = aga_disk_cia_pra(aga, bits);
     unlock();
+#ifdef ALICE68_BENCH
+    alice_bench_pra++; alice_bench_pra_last = *bits;
+#endif
     return r;
 }
 #endif

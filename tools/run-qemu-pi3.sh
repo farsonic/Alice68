@@ -11,7 +11,8 @@
 # firmware's bcm2710-rpi-3-b.dtb, from the Pi's boot partition: not ours to ship), IMG (default
 # dist/se-bench/kernel8.img from BENCH=1 tools/build-alice68-se.sh), LOGDIR (default
 # /tmp/alice68-bench), SHOT (default 60), SD (an SD card image, optional), LOCK (a directory
-# that marks the bench as busy: one emulator at a time).
+# that marks the bench as busy: one emulator at a time), USBIN=1 (a USB keyboard and mouse on the
+# Pi's USB, for kernels built with USB=1; the monitor's sendkey and mouse_move drive them).
 # The default options: enable_cache alice68.board=se bench.nosd (QEMU's SD controller keeps
 # brcm-sdhc.device waiting for ever, so the SD drivers are left out).
 set -u
@@ -30,6 +31,7 @@ trap 'rmdir "$LOCK"' EXIT
 mon=$LOGDIR/monitor.sock
 sd=()
 [ -n "${SD:-}" ] && sd=(-drive "file=$SD,if=sd,format=raw")
+[ -n "${USBIN:-}" ] && sd+=(-device usb-kbd -device usb-mouse)
 qemu-system-aarch64 -M raspi3b -smp 4 -m 1G -display none \
   -kernel "$IMG" -dtb "$DTB" -initrd "$ROM" -append "$OPTS" "${sd[@]}" \
   -serial stdio -serial null -monitor "unix:$mon,server,nowait" \

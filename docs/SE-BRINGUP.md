@@ -16,13 +16,14 @@ through the SE's VIA, the speaker and SCSI. Those pieces are reused here as they
 1. **The bench.** The Pi 3 kernel runs on QEMU's Raspberry Pi 3, which shows its log and its
    screen. Done (step 5).
 2. **The SE's screen.** The AGA picture is converted to 512 x 342 with one bit per pixel. Only
-   the rows that change are sent. Done on the bench (step 6); the SE's own bus is next.
+   the rows that change are sent. Done on the bench (step 6). Workbench boots from a floppy image
+   (step 7) and fills the SE's screen line for line (step 8). The SE's own bus is next.
 3. **The SE's bus.** The PiStorm protocol is enabled for this board only. One core owns the bus
    and writes the screen rows into the SE's RAM: at the top of RAM, 0x5900 bytes below the end
    (`$3FA700` with 4 MB), as Aurora68's `psmac_board_se.c` does.
-4. **Input.** USB and Bluetooth keyboards and mice, as on the Pi 4. Then the SE's ADB keyboard and
-   mouse through its VIA (Aurora68's `psmac_adb.c`), fed into the virtual CIA and the mouse
-   counters.
+4. **Input.** USB and Bluetooth keyboards and mice, as on the Pi 4. USB keyboards work on the
+   Pi 3 kernel through FRF's TinyUSB host (step 9). Then the SE's ADB keyboard and mouse through
+   its VIA (Aurora68's `psmac_adb.c`), fed into the virtual CIA and the mouse counters.
 5. **Sound.** Paula's output through the SE's sound buffer and speaker (Aurora68's ASC path).
 6. **HDMI** beside the SE's screen: the Pi's own output, already in Alice68.
 7. **SCSI.** An Amiga device for the SE's 5380, so the SE's own disks become Amiga drives.
@@ -31,13 +32,20 @@ through the SE's VIA, the speaker and SCSI. Those pieces are reused here as they
 
 ## The bench
 
-- Build the bench kernel with `BENCH=1 bash tools/build-alice68-se.sh`.
+- Build the bench kernel with `BENCH=1 bash tools/build-alice68-se.sh` (add `USB=1` for the
+  USB host).
+- Make the bench's Workbench from your own disks with `tools/se-bench-disk.sh KICKSTART
+  Workbench3_1_4.adf ModulesA1200_3.1.4.adf OUT.rom` (step 7). Use `OUT.rom` as `ROM=`.
+- With `USBIN=1`, QEMU adds a USB keyboard and mouse. QEMU's monitor (`sendkey`, `mouse_move`
+  on `LOGDIR/monitor.sock`) drives them.
 - Run it with `ROM=kick.rom DTB=bcm2710-rpi-3-b.dtb tools/run-qemu-pi3.sh SECONDS`. The kernel
   log goes to `/tmp/alice68-bench/alice68.log`. A screenshot is saved every minute.
 - The bench kernel (`ALICE68_BENCH`) differs from the Pi's in three ways:
   - Its log goes to the PL011, which is QEMU's serial port. On a Pi that UART is Bluetooth's.
   - Its log is not bit-banged on the GPIO.
   - It takes `bench.nosd`.
+  - Its floppy drive turns eight times faster (step 7).
+  - It logs the SE screen's and the floppy's counters every 10 seconds.
 - The Kickstart and the device tree are your own, kept outside the repository. Kickstart is
   Hyperion's or Commodore's; the device tree is the Raspberry Pi firmware's.
 - The PC test of the screen conversion is `tools/se-test/run.sh`.
@@ -149,7 +157,7 @@ On the SE's screen it is the boing ball, the copyright lines and the disk animat
 changed rows were sent, about 450 a second). Squeezed from 640 to 512 pixels, the small text is
 soft; `se.fit=crop` shows it pixel for pixel.
 
-**Next:** the SE's bus.
+**Then:** the SE's bus.
 
 - The PiStorm protocol on for `alice68.board=se` only. Today FRF's standalone build stubs every bus
   access (`arm/frf_ps_stub.h`) and keeps CPU2 off the bus.
@@ -158,3 +166,79 @@ soft; `se.fit=crop` shows it pixel for pixel.
   to the bus.
 
 First on Aurora68's MAME bench (`macse_ps`), then on the SE.
+
+## 7. Workbench from a floppy image (2 December 2026)
+
+Alice68 boots a floppy image joined to the Kickstart (`cat kick.rom disk.adf`, README
+"floppy.txt"). On the bench Alice68 inserted the Workbench 3.1.4 disk as DF0. After 400 s
+Kickstart still showed its insert-disk screen.
+
+Counters added to the bench kernel showed why:
+
+- Kickstart armed disk DMA 45 times (DSKLEN). The motor ran and the sync word was found.
+- No transfer ever finished. Each stopped with about 3,000 words still to go, when Kickstart
+  wrote DSKLEN $4000 (DMA off).
+
+Under QEMU the chipset runs about four times slower than real time; the disk turns with it.
+Kickstart's disk timeouts run in real time, so trackdisk gave up before a track arrived. A Pi
+keeps the chipset in real time. The bench kernel's drive now turns eight times faster
+(`core/src/disk.c`, under `ALICE68_BENCH`). With that, 48 transfers finished and AmigaDOS ran
+the disk's Startup-Sequence.
+
+It stopped at "Please insert a volume containing LIBS:icon.library". On a 3.1.4 A1200 ROM,
+`icon.library` and `workbench.library` are not in the ROM. An installed system has them in
+LIBS: from the Modules disk; the Workbench floppy expects them there, and has 38 KB free.
+
+`tools/adf.py` (standard library only, written from the documented AmigaDOS disk layout) lists,
+reads, adds and deletes files on an ADF. `tools/se-bench-disk.sh` uses it to make the bench's
+Workbench from the owner's disks, kept outside the repository:
+
+- it removes the DataTypes classes, `printer.device` with its PostScript file, `bullet.library`
+  and MultiView;
+- it adds the two libraries from the Modules disk.
+
+**Workbench 3.1.4 booted to its desktop.**
+
+## 8. Fitting the SE's screen (2 December 2026)
+
+Workbench cannot be narrower than 640 pixels, so 640 across must become 512. The first
+conversion stretched a 640 x 256 screen to 512 x 342, averaged and dithered, and the small text
+came out soft. `se_screen.c` now does three things:
+
+- **`se.fit=scale`** (the default). Across, an SE pixel that covers two Amiga pixels takes the
+  dark one if either is dark, so one-pixel strokes stay solid. Down, lines are taken 1:1 when
+  there are 342 or fewer, centred; more are reduced the same way. The old fill is
+  `se.fit=stretch`.
+- **`se.tone=mac`** (the default). Luminance 48 and below is black, 160 and above white, and
+  what lies between is dithered. Workbench's grey desktop comes out white, its blue a light grey,
+  and black text stands out as on a Mac. `se.tone=linear` is the plain dither.
+- **The window follows the screen.** It is the screen's own display window, taken once it has
+  held for 25 frames: a requester does not move it, a new screen mode does. `se.window=` fixes
+  it instead. The real Workbench window starts at x 114; the default guessed 98.
+
+The SE's 342 lines are the last part. Workbench's screen mode is set to PAL High Res Laced
+at 640 x 342 (ENVARC:Sys/screenmode.prefs, written by `tools/se-bench-disk.sh`). Its 342
+interlaced lines are the SE's 342 rows, and the interlace flicker never reaches the SE.
+
+The first try showed only one field (171 lines). The core weaves the two fields into one frame
+only with its flicker fixer on (`aga_set_weave`), so on the SE board core 3 turns it on.
+**Workbench now fills the SE's screen line for line**, with its text sharp. `tools/se-test`
+checks each rule.
+
+## 9. USB keyboards on the Pi 3 kernel (2 December 2026)
+
+FRF's EMU68AGA layer has a TinyUSB host for the Pi 3's own USB controller (DWC2), which was its
+first target. `USB=1 tools/build-alice68-se.sh` builds it into the Pi 3 kernel. QEMU's Pi 3
+emulates the same controller, so the bench can carry a USB keyboard and mouse (`USBIN=1`).
+
+TinyUSB found both and the kernel reported "USB input ready". Through QEMU's monitor:
+
+- Right-Amiga+E opened Execute Command;
+- `newshell` opened an AmigaShell;
+- `dir sys:` listed the disk.
+
+Each key goes through the DWC2, TinyUSB and FRF's keyboard code into the virtual CIA, as on a
+real Pi 3. One screenshot caught a Shell scroll half-done: QEMU is slow enough to catch the
+blitter mid-way, and the next frame put it right.
+
+**Next:** the mouse on the bench, then the SE's bus (the screen into the SE's memory, then ADB).

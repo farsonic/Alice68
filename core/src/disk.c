@@ -35,6 +35,12 @@
 #define DSK_GAP_LONGS_HD   350
 #define DSK_MAX_CYL      83
 
+#ifdef ALICE68_BENCH
+/* Alice68 bench kernels: how far a floppy boot gets (src/alice/se/alice_se.c logs it) */
+volatile uint32_t alice_bench_dsklen, alice_bench_dskdone, alice_bench_spin, alice_bench_synced;
+volatile uint8_t alice_bench_prbs[32]; volatile uint32_t alice_bench_nprb, alice_bench_dmaok, alice_bench_lastlen, alice_bench_dmacon;
+#endif
+
 static disk_drive_t *cur_drive(aga_t *a)
 {
     disk_t *d = a->dsk;
@@ -222,6 +228,9 @@ void aga_disk_cia_prb(aga_t *a, uint8_t prb)
     disk_t *d = a->dsk;
     if (!d) return;
     uint8_t old = d->prb;
+#ifdef ALICE68_BENCH
+    if (prb != old && alice_bench_nprb < 32) alice_bench_prbs[alice_bench_nprb++] = prb;
+#endif
     d->prb = prb;
     d->selected = -1;
     for (int i = 0; i < AGA_MAX_DRIVES; i++) {
@@ -329,6 +338,9 @@ int dsk_write(aga_t *a, uint32_t reg, uint16_t v)
             d->dsklen_armed = 1;
         }
         d->dsklen = v;
+#ifdef ALICE68_BENCH
+        alice_bench_dsklen++;
+#endif
         return 1;
     default: return 0;
     }
@@ -338,6 +350,9 @@ static void dma_finished(aga_t *a, disk_drive_t *dr)
 {
     disk_t *d = a->dsk;
     d->dma_active = 0;
+#ifdef ALICE68_BENCH
+    alice_bench_dskdone++;
+#endif
     aga_intreq_set(a, INTF_DSKBLK);
     if (d->dma_write && dr && dr->mfm_valid) decode_track(dr);
 }
@@ -389,6 +404,13 @@ void dsk_line_tick(aga_t *a)
         if (c->inserted && c->motor) { dr = c; break; }
     }
     if (!dr) return;
+#ifdef ALICE68_BENCH
+    alice_bench_spin++;
+    if (d->synced && d->dma_active) alice_bench_synced++;
+    if (d->dma_active && aga_dma_enabled(a, DMAF_DSKEN)) alice_bench_dmaok++;
+    alice_bench_lastlen = d->dsklen | ((uint32_t)d->dma_left << 16);
+    alice_bench_dmacon = aga_dma_enabled(a, DMAF_DSKEN) | (d->dma_active << 1) | (d->synced << 2) | (a->adkcon << 8);
+#endif
     int track = dr->cyl * 2 + dr->side;
     if (!dr->mfm_valid || dr->mfm_track != track) {
         if (dr->mfm_valid && dr->dirty) { /* image already updated at DMA end */ }
@@ -396,6 +418,13 @@ void dsk_line_tick(aga_t *a)
         if (dr->pos >= dr->mfm_words) dr->pos = 0;
     }
     int words = (dr->sectors == 11) ? DSK_WORDS_PER_LINE : 2 * DSK_WORDS_PER_LINE;
+#ifdef ALICE68_BENCH
+    /* Alice68 bench kernels: under QEMU the chipset runs about four times
+       slower than real time while Kickstart's disk timeouts run in real time,
+       so a track never arrived before trackdisk gave up. The bench's drive
+       turns eight times faster (docs/SE-BRINGUP.md, step 7). */
+    words *= 8;
+#endif
     for (int i = 0; i < words; i++) head_word(a, dr);
 }
 

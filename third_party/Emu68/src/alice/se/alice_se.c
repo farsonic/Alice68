@@ -13,10 +13,15 @@
 //
 // Options (cmdline.txt):
 //   alice68.board=se       the SE board (alice68.board=solo, the default, is the Pi alone)
-//   se.fit=scale|crop      the Amiga's window scaled to 512 x 342 (default), or pixel for pixel
-//   se.window=X,Y,W,H      the window, in the chipset's 800 x 286 frame (default 98,18,640,256:
-//                          a PAL Workbench); doubled down the frame when it is interlaced
-//   se.pan=X,Y             where se.fit=crop starts in the window
+//   se.fit=scale           the window on the screen (default): 640 across becomes 512 with dark ink
+//                          kept, lines 1:1 when 342 or fewer (centred), reduced the same way if more
+//   se.fit=crop            pixel for pixel, from se.pan=X,Y in the window
+//   se.fit=stretch         the window stretched to 512 x 342
+//   se.tone=mac|linear     light colours white and dark ones black, dithered between (default:
+//                          Workbench's grey desktop comes out white), or the plain luminance
+//   se.window=X,Y,W,H      a fixed window, in the chipset's 800 x 286 frame, doubled down the frame
+//                          when interlaced; without it the screen's own display window, once it has
+//                          held for half a second (until then 98,18,640,256: a PAL Workbench)
 
 #include <stdint.h>
 #include "se_screen.h"
@@ -27,6 +32,8 @@ extern const char *alice_bootargs(void);
 int alice_board_se;
 
 static int se_fit = SE_FIT_SCALE;
+static int se_tone = SE_TONE_MAC;
+static int win_fixed;                   // se.window= given
 static int win_x = 98;
 static int win_y = 18;
 static int win_w = 640;
@@ -37,8 +44,16 @@ static int pan_y;
 // the frame core 3 handed over: stable for 20 ms after it is published
 static const uint32_t *volatile frame_now;
 static volatile int frame_woven;
+// the display window of that frame (aga_last_frame_window: hires pixels
+// [x0, x1), field lines y0..y1), and how many frames running it has held
+static volatile int frame_win_ok;
+static volatile int frame_win[4];
+static int cand_win[4];
+static int cand_frames;
 static volatile uint32_t frame_seq;
 static uint32_t frame_done;
+
+static const char *fitName(void);
 
 static uint8_t screen[SE_SCREEN_BYTES] __attribute__((aligned(16)));
 static uint8_t shadow[SE_SCREEN_BYTES] __attribute__((aligned(16)));
@@ -109,8 +124,15 @@ void aliceSeOptions(void)
     if (!alice_board_se) {
         return;
     }
-    if ((v = bootValue("se.fit")) && wordIs(v, "crop")) {
-        se_fit = SE_FIT_CROP;
+    if ((v = bootValue("se.fit"))) {
+        if (wordIs(v, "crop")) {
+            se_fit = SE_FIT_CROP;
+        } else if (wordIs(v, "stretch")) {
+            se_fit = SE_FIT_STRETCH;
+        }
+    }
+    if ((v = bootValue("se.tone")) && wordIs(v, "linear")) {
+        se_tone = SE_TONE_LINEAR;
     }
     if ((v = bootValue("se.window"))) {
         int n[4];
@@ -119,6 +141,7 @@ void aliceSeOptions(void)
             win_y = n[1];
             win_w = n[2];
             win_h = n[3];
+            win_fixed = 1;
         }
     }
     if ((v = bootValue("se.pan"))) {
@@ -129,18 +152,23 @@ void aliceSeOptions(void)
         }
     }
     kprintf("[SE] board: Macintosh SE, screen 512 x 342: %s the window %dx%d at %d,%d\n",
-            se_fit == SE_FIT_CROP ? "pixel for pixel from" : "scaled from", win_w, win_h, win_x, win_y);
+            fitName(), win_w, win_h, win_x, win_y);
 }
 
 // Core 3, once a frame: the finished frame (AGA_OUT_W x AGA_OUT_H, or twice
 // as many rows when woven from an interlaced screen's two fields).
-void aliceSeFrame(const uint32_t *frame, int woven)
+void aliceSeFrame(const uint32_t *frame, int woven, int win_ok, int x0, int x1, int y0, int y1)
 {
     if (!alice_board_se) {
         return;
     }
     frame_now = frame;
     frame_woven = woven;
+    frame_win_ok = win_ok;
+    frame_win[0] = x0;
+    frame_win[1] = x1;
+    frame_win[2] = y0;
+    frame_win[3] = y1;
     __atomic_add_fetch(&frame_seq, 1, __ATOMIC_RELEASE);
 }
 
@@ -187,8 +215,22 @@ static void benchTick(void)
     }
     static int seconds;
     if (++seconds % 10 == 0) {
-        kprintf("[SE] bench: %u frames converted (%u in the last 10 s), %u rows sent (%u)\n",
-                frames_converted, frames_converted - frames_before, rows_sent, rows_sent - rows_before);
+        extern volatile uint32_t alice_bench_dsklen, alice_bench_dskdone, alice_bench_prb, alice_bench_pra;
+        extern volatile uint8_t alice_bench_prb_last, alice_bench_pra_last;
+        kprintf("[SE] bench: %u frames converted (%u in the last 10 s), %u rows sent (%u); "
+                "floppy: DSKLEN %u, DMA done %u, PRB %u (last %02x), PRA %u (last %02x)\n",
+                frames_converted, frames_converted - frames_before, rows_sent, rows_sent - rows_before,
+                alice_bench_dsklen, alice_bench_dskdone, alice_bench_prb, alice_bench_prb_last,
+                alice_bench_pra, alice_bench_pra_last);
+        extern volatile uint32_t alice_bench_spin, alice_bench_synced, alice_bench_nprb;
+        extern volatile uint8_t alice_bench_prbs[32];
+        extern volatile uint32_t alice_bench_dmaok, alice_bench_lastlen, alice_bench_dmacon;
+        kprintf("[SE] bench: motor lines %u, synced DMA lines %u, DSKEN lines %u, DSKLEN/left %08x, state %08x, PRB changes:",
+                alice_bench_spin, alice_bench_synced, alice_bench_dmaok, alice_bench_lastlen, alice_bench_dmacon);
+        for (uint32_t i = 0; i < alice_bench_nprb; i++) {
+            kprintf(" %02x", alice_bench_prbs[i]);
+        }
+        kprintf("\n");
         frames_before = frames_converted;
         rows_before = rows_sent;
     }
@@ -231,6 +273,48 @@ static void sendRow(int y, const uint8_t *bits)
     rows_sent++;
 }
 
+static const char *fitName(void)
+{
+    return se_fit == SE_FIT_CROP ? "pixel for pixel from" : se_fit == SE_FIT_STRETCH ? "stretched from" : "fitted from";
+}
+
+// The screen's own display window, taken once it has held for 25 frames
+// (half a second): a requester opening does not move the picture, a new
+// screen mode does. Clipped to the frame; ignored when implausibly small.
+static void followWindow(void)
+{
+    if (win_fixed || !frame_win_ok) {
+        cand_frames = 0;
+        return;
+    }
+    int x0 = frame_win[0] < 0 ? 0 : frame_win[0];
+    int x1 = frame_win[1] > 800 ? 800 : frame_win[1];
+    int y0 = frame_win[2] < 0 ? 0 : frame_win[2];
+    int y1 = frame_win[3] > 285 ? 285 : frame_win[3];
+    int w = x1 - x0;
+    int h = y1 - y0 + 1;
+    if (w < 320 || h < 100) {
+        cand_frames = 0;
+        return;
+    }
+    if (x0 != cand_win[0] || y0 != cand_win[1] || w != cand_win[2] || h != cand_win[3]) {
+        cand_win[0] = x0;
+        cand_win[1] = y0;
+        cand_win[2] = w;
+        cand_win[3] = h;
+        cand_frames = 0;
+        return;
+    }
+    if (++cand_frames != 25 || (x0 == win_x && y0 == win_y && w == win_w && h == win_h)) {
+        return;
+    }
+    win_x = x0;
+    win_y = y0;
+    win_w = w;
+    win_h = h;
+    kprintf("[SE] screen %s the window %dx%d at %d,%d\n", fitName(), win_w, win_h, win_x, win_y);
+}
+
 // Core 2, every turn of its loop.
 void aliceSeService(void)
 {
@@ -240,6 +324,7 @@ void aliceSeService(void)
     uint32_t seq = __atomic_load_n(&frame_seq, __ATOMIC_ACQUIRE);
     if (seq != frame_done) {
         frame_done = seq;
+        followWindow();
         int woven = frame_woven;
         struct SeSource src = {
             .pixels = frame_now,
@@ -254,12 +339,12 @@ void aliceSeService(void)
             .pan_y = pan_y,
         };
         if (src.pixels) {
-            seScreenConvert(&src, se_fit, screen);
+            seScreenConvert(&src, se_fit, se_tone, screen);
             seScreenMark(screen, shadow, dirty, shadow_valid);
             shadow_valid = 1;
             if (++frames_converted == 1) {
                 kprintf("[SE] first frame converted for the SE's screen (%s the window %dx%d at %d,%d)\n",
-                        se_fit == SE_FIT_CROP ? "pixel for pixel from" : "scaled from", win_w, win_h, win_x, win_y);
+                        fitName(), win_w, win_h, win_x, win_y);
             }
         }
     }

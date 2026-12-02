@@ -71,7 +71,7 @@ int main(int argc, char **argv)
     };
 
     workbench();
-    seScreenConvert(&src, SE_FIT_SCALE, screen);
+    seScreenConvert(&src, SE_FIT_STRETCH, SE_TONE_LINEAR, screen);
 
     // the title bar: 11 lines become 14 or 15 rows; its white between marks
     // (the marks are on lines 2-8: SE rows 3-11)
@@ -89,7 +89,7 @@ int main(int argc, char **argv)
 
     // a still picture converts to the same bits
     static uint8_t again[SE_SCREEN_BYTES];
-    seScreenConvert(&src, SE_FIT_SCALE, again);
+    seScreenConvert(&src, SE_FIT_STRETCH, SE_TONE_LINEAR, again);
     check(memcmp(screen, again, sizeof again) == 0, "the same frame gives the same bits (ordered dither)");
 
     // change tracking
@@ -100,7 +100,7 @@ int main(int argc, char **argv)
     n = seScreenMark(screen, shadow, dirty, 1);
     check(n == 0, "same screen again: no row changed");
     fill(98 + 400, 18 + 200, 98 + 410, 18 + 201, 0x000000);     // one short black line, Amiga row 200
-    seScreenConvert(&src, SE_FIT_SCALE, screen);
+    seScreenConvert(&src, SE_FIT_STRETCH, SE_TONE_LINEAR, screen);
     n = seScreenMark(screen, shadow, dirty, 1);
     check(n >= 1 && n <= 2, "one Amiga line changed: one or two SE rows sent");
     int y = 0;
@@ -112,7 +112,7 @@ int main(int argc, char **argv)
     // pixel for pixel
     src.pan_x = 0;
     src.pan_y = 0;
-    seScreenConvert(&src, SE_FIT_CROP, screen);
+    seScreenConvert(&src, SE_FIT_CROP, SE_TONE_LINEAR, screen);
     check(pixel(screen, 8, 3) == 1 && pixel(screen, 14, 3) == 0, "crop: the title bar's marks at their own pixels");
     check(blackIn(screen, 0, 256, 512, 342) == 512 * 86, "crop: below a 256-line window, black");
 
@@ -123,15 +123,50 @@ int main(int argc, char **argv)
     for (int i = 0; i < FW * FH * 2; i++) {
         frame[i] = 0xffffff;
     }
-    seScreenConvert(&src, SE_FIT_SCALE, screen);
+    seScreenConvert(&src, SE_FIT_STRETCH, SE_TONE_LINEAR, screen);
     check(blackIn(screen, 0, 0, 512, 342) == 0, "interlaced white frame: all white");
+
+    // the default fit and tone: a PAL Workbench on the SE
+    src.height = FH;
+    src.y = 18;
+    src.h = 256;
+    workbench();
+    seScreenConvert(&src, SE_FIT_SCALE, SE_TONE_MAC, screen);
+    check(blackIn(screen, 0, 0, 512, 43) == 512 * 43 && blackIn(screen, 0, 299, 512, 342) == 512 * 43,
+          "scale: 256 lines 1:1, centred: 43 black rows above and below");
+    check(blackIn(screen, 400, 200, 500, 290) == 0, "mac tone: the grey desktop is white");
+    int marks = blackIn(screen, 0, 43 + 4, 512, 43 + 5);
+    check(marks == 100, "scale: the title bar's 20 marks of 6 pixels become 5 solid pixels each (100 black)");
+    int blue2 = blackIn(screen, 100, 120, 220, 180);
+    check(blue2 > 7200 * 15 / 100 && blue2 < 7200 * 35 / 100, "mac tone: the blue box a light grey (about a quarter black)");
+    // a one-pixel black line across white survives 640 -> 512
+    fill(98, 18, 98 + 640, 18 + 256, 0xffffff);
+    for (int y = 18; y < 18 + 256; y++) {
+        frame[y * FW + 98 + 321] = 0x000000;    // a vertical line, one pixel wide
+    }
+    seScreenConvert(&src, SE_FIT_SCALE, SE_TONE_MAC, screen);
+    check(blackIn(screen, 0, 100, 512, 101) == 1, "scale: a one-pixel vertical line stays one solid pixel");
+    // an interlaced 640 x 342 screen fills the SE line for line
+    src.height = FH * 2;
+    src.y = 36;
+    src.h = 342;
+    for (int i = 0; i < FW * FH * 2; i++) {
+        frame[i] = 0xffffff;
+    }
+    for (int x = 98; x < 98 + 640; x++) {
+        frame[(36 + 341) * FW + x] = 0x000000;     // its last line black
+    }
+    seScreenConvert(&src, SE_FIT_SCALE, SE_TONE_MAC, screen);
+    check(blackIn(screen, 0, 341, 512, 342) == 512 && blackIn(screen, 0, 0, 512, 341) == 0,
+          "scale: a 342-line interlaced screen fills the SE, its last line on the SE's last row");
+    src.height = FH;
 
     if (argc > 1) {
         workbench();
         src.height = FH;
         src.y = 18;
         src.h = 256;
-        seScreenConvert(&src, SE_FIT_SCALE, screen);
+        seScreenConvert(&src, SE_FIT_SCALE, SE_TONE_MAC, screen);
         FILE *f = fopen(argv[1], "wb");
         if (f) {
             fprintf(f, "P4\n512 342\n");

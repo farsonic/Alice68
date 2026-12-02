@@ -1,2 +1,3 @@
 dist/
 amiga/out/
+__pycache__/
