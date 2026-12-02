@@ -23,6 +23,9 @@ struct SeAdbStats {
     uint32_t mouse_reports;
     uint32_t key_reports;
     uint32_t errors;
+    uint32_t raw_logged;
+    // the first answers, raw, for the log (NULL: none)
+    void (*log)(int addr, int from, int n, const uint8_t *d);
 };
 
 int seAdbInit(const struct SeAdbIo *ops);

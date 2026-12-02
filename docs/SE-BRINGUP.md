@@ -440,3 +440,24 @@ and transceiver, with a real keyboard and mouse behind it, in three variants (pl
 model, a real transceiver's idle event). The scenes cover nothing to say, mouse movement and
 button, keys and modifiers, the autopoll's answer while idle and a service request. All 34
 checks pass.
+
+## 15. The pointer jumped down; the hardfile was write-protected (2 December 2026)
+
+With the ADB kernel the owner found the pointer moving up but jumping down by itself, with the
+SE's ADB mouse and with the USB mouse alike. The USB mouse had been right before the ADB host
+existed, and both feed the same counters, so the ADB host was the likely source. It went back
+to the transceiver's idle state after every poll. In the idle state the transceiver repeats the
+last Talk by itself (the autopoll), every 11 ms against the host's 6. A real transceiver's
+autopoll answer begins with the command itself, which crossed the host's next command; read as
+mouse data, the mouse's command $3C is "button down, 60 down".
+
+The Mac ROM never returns to idle after data: it sends the next command from the data state.
+The host now does the same after its first command, so there is no autopoll and nothing to
+cross. The model test checks it: no autopoll event, no crossed command (37 checks). The first
+80 answers are logged raw (`[SE] adb raw:`) for a run with the log on the card. `se.adb=off`
+leaves the SE's ADB alone, should it still misbehave.
+
+Workbench complained that its disk was write-protected. On the Pi 3, `brcm-sdhc.device` gives
+the whole card read-only by default. `dtoverlay=sdhc,unit0=rw` in `config.txt`, with
+`overlays/sdhc.dtbo` on the card (built with the kernel), makes the hardfile writable.
+`alice68hdf.device` writes only inside the hardfile's own clusters, never the FAT.

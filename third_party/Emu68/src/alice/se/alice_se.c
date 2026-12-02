@@ -386,6 +386,12 @@ static int adb_up;
 static uint64_t adb_next;
 static uint32_t adb_fail_run;
 
+static void adbRaw(int addr, int from, int n, const uint8_t *d)
+{
+    kprintf("[SE] adb raw: talk %d answered by %d, %d bytes: %02x %02x%s\n", addr, from, n, d[0], d[1],
+            n > 2 ? " ..." : "");
+}
+
 static void adbKeyboard(const uint8_t r[8])
 {
     if (frf_native_usb_keyboard_boot_report) {
@@ -403,6 +409,7 @@ static void adbService(void)
     }
     if (!adb_up) {
         seAdbInit(&ADB_IO);
+        adb_stats.log = adbRaw;                 // the first 80 answers, raw
         adb_up = 1;
         kprintf("[SE] ADB: polling the SE's keyboard (address 2) and mouse (address 3) through its VIA\n");
     }

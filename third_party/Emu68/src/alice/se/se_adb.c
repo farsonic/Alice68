@@ -18,7 +18,12 @@
 //     state 1 and so on until the line is low, at least three flags.
 //   - In the idle state the transceiver repeats the last Talk by itself (the
 //     autopoll) and raises the flag when the device answers: one byte to throw
-//     away, then the data as above.
+//     away (on a real transceiver the command itself), then the data as above.
+//   - The ROM never returns to idle after data: the next command follows from
+//     state 1 or 2. Neither does this host, after its first command: with no
+//     idle state there is no autopoll, so no answer of the transceiver's own can
+//     cross a command (the SE's first run had the mouse jump down: an autopoll's
+//     command byte, $3C, read as data would be "button down, 60 down").
 //
 // What this touches on the SE: VIA port B bits 4-5 (made outputs; the other
 // bits keep their direction and value), the shift register, ACR's shift mode
@@ -156,14 +161,14 @@ int seAdbTalk(int addr, int reg, uint8_t *out, int max, int *from)
     }
     int srq;
     if (lineLow()) {
-        // the transceiver had its own byte: the command was not sent, its data is read instead
+        // the transceiver had its own byte: the command was not sent, its data is read
+        // instead (only from the idle state, before the first command)
+        (void)io->read(REG_SR);                 // its first byte, the command
         n = readData(out, max, &srq);
-        setState(3);
         *from = last_addr;
         return n < 0 ? -1 : n;
     }
-    n = readData(out, max, &srq);
-    setState(3);
+    n = readData(out, max, &srq);               // and the state stays a data state: no idle, no autopoll
     if (reg == 0) {
         last_addr = addr;
     }
@@ -282,6 +287,10 @@ void seAdbStep(void (*mouse)(int dx, int dy, unsigned buttons), void (*report)(c
     uint8_t d[8];
     int from;
     int n = seAdbTalk(addr, 0, d, 8, &from);
+    if (n >= 2 && st && st->raw_logged < 80 && st->log) {
+        st->raw_logged++;
+        st->log(addr, from, n, d);
+    }
     if (n < 0) {
         errors++;
         if (st) {

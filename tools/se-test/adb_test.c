@@ -186,11 +186,12 @@ static void scenes(int mame_like, int hw)
     steps(2);                                         /* mouse, keyboard: the keyboard is last */
     steps(1);                                         /* the mouse again: now it is last */
     rm.has = 1; rm.d[0] = 0x7e; rm.d[1] = 0x02;       /* button down, dy -2, dx +2 */
-    clk += 30000;                                     /* the transceiver's own poll while idle */
+    clk += 30000;                                     /* time for an autopoll, if the host were idle */
     tr_time();
-    steps(1);                                         /* the keyboard's turn: the waiting event comes first */
-    CHECK(m_calls >= 1 && m_dx == 2 && m_dy == -2, "the autopoll: the mouse's answer while idle is read as the mouse's");
-    CHECK(tr.unexpected == 0, "the autopoll: never a data state out of idle without an event");
+    steps(2);                                         /* the keyboard's turn, then the mouse's */
+    CHECK(m_calls >= 1 && m_dx == 2 && m_dy == -2, "no idle: the mouse's data is read at its own turn");
+    CHECK(tr.unexpected == 0, "never a data state out of idle without an event");
+    CHECK(tr.events == 0 && tr.preempted == 0, "no idle after the first command: no autopoll event, no command crossed");
 
     /* a service request: the keyboard has data while the mouse is talked to */
     reset_world(mame_like, hw);
