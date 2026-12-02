@@ -421,6 +421,26 @@ static void adbService(void)
     }
     uint32_t errors = adb_stats.errors;
     seAdbStep(adbMouse, adbKeyboard, &adb_stats);
+    // the first 120 transactions in full, and every 200th after: each flag's state, line and byte
+    static uint32_t traced;
+    if (traced < 120 || (adb_stats.talks % 200) == 0) {
+        traced++;
+        const struct SeAdbTrace *t = seAdbTrace();
+        char line[160];
+        int k = 0;
+        static const char HEX[] = "0123456789abcdef";
+        for (int i = 0; i < t->n && k < 150; i++) {
+            const struct SeAdbFlag *f = &t->flag[i];
+            line[k++] = ' ';
+            line[k++] = f->kind;
+            line[k++] = (char)('0' + f->state);
+            line[k++] = f->low ? 'L' : 'h';
+            line[k++] = HEX[f->byte >> 4];
+            line[k++] = HEX[f->byte & 15];
+        }
+        line[k] = 0;
+        kprintf("[SE] adb trace: cmd %02x:%s\n", t->cmd, line);
+    }
     if (adb_stats.errors != errors) {
         if (++adb_fail_run == 10) {
             kprintf("[SE] ADB: the transceiver does not answer (10 polls): trying once a second\n");

@@ -28,6 +28,23 @@ struct SeAdbStats {
     void (*log)(int addr, int from, int n, const uint8_t *d);
 };
 
+// The trace of the last transaction: each flag, what kind ('c' the command's, 'd' a data
+// byte's, 't'/'T' a flag that never came), the state, the line (1 low) and the byte.
+#define SE_ADB_TRACE_FLAGS 12
+struct SeAdbFlag {
+    char kind;
+    uint8_t state;
+    uint8_t low;
+    uint8_t byte;
+};
+struct SeAdbTrace {
+    uint8_t cmd;
+    int n;
+    struct SeAdbFlag flag[SE_ADB_TRACE_FLAGS];
+};
+const struct SeAdbTrace *seAdbTrace(void);
+void seAdbTraceStart(uint8_t cmd);
+
 int seAdbInit(const struct SeAdbIo *ops);
 int seAdbReset(void);
 // Talk register reg of addr: the bytes into out, how many (0: no answer, -1:

@@ -45,6 +45,8 @@
 #define ACR_IN      0x0c                // shift in under the external clock
 
 static const struct SeAdbIo *io;
+// the trace: every flag of the first transactions, for the log (seAdbTrace)
+static struct SeAdbTrace trace;
 static uint8_t kb_mods;
 static uint8_t kb_keys[6];
 static uint8_t orb_shadow;
@@ -79,6 +81,28 @@ static int lineLow(void)
     return !(io->read(REG_ORB) & PB_LINE);
 }
 
+static void traceFlag(char kind, int state, int low, uint8_t byte)
+{
+    if (trace.n < SE_ADB_TRACE_FLAGS) {
+        struct SeAdbFlag *f = &trace.flag[trace.n++];
+        f->kind = kind;
+        f->state = (uint8_t)state;
+        f->low = (uint8_t)low;
+        f->byte = byte;
+    }
+}
+
+const struct SeAdbTrace *seAdbTrace(void)
+{
+    return &trace;
+}
+
+void seAdbTraceStart(uint8_t cmd)
+{
+    trace.n = 0;
+    trace.cmd = cmd;
+}
+
 #define FLAG_US 20000u                  // a byte's flag: far longer than a real transceiver takes
 
 // A Talk's data, from the data states: the bytes into out; returns how many
@@ -92,10 +116,12 @@ static int readData(uint8_t *out, int max, int *srq)
     for (int k = 0; k < 9; k++) {
         setState(1 + (k & 1));
         if (!waitFlag(FLAG_US)) {
+            traceFlag('t', 1 + (k & 1), lineLow(), 0);   // no flag: timed out
             return -1;
         }
         int low = lineLow();
         uint8_t b = io->read(REG_SR);           // reading clears the flag
+        traceFlag('d', 1 + (k & 1), low, b);
         if (k == 0 && low) {
             answered = 0;                       // nobody answered
         } else if (k == 1 && low && answered) {
@@ -153,14 +179,19 @@ int seAdbTalk(int addr, int reg, uint8_t *out, int max, int *from)
         return n;
     }
     shiftMode(ACR_OUT);
-    io->write(REG_SR, (uint8_t)((addr & 15) << 4 | 0x0c | (reg & 3)));
+    uint8_t cmd = (uint8_t)((addr & 15) << 4 | 0x0c | (reg & 3));
+    seAdbTraceStart(cmd);
+    io->write(REG_SR, cmd);
     setState(0);
     if (!waitFlag(FLAG_US)) {
+        traceFlag('T', 0, lineLow(), 0);
         setState(3);
         return -1;
     }
     int srq;
-    if (lineLow()) {
+    int cmd_low = lineLow();
+    traceFlag('c', 0, cmd_low, io->read(REG_IFR));
+    if (cmd_low) {
         // the transceiver had its own byte: the command was not sent, its data is read
         // instead (only from the idle state, before the first command)
         (void)io->read(REG_SR);                 // its first byte, the command
