@@ -383,3 +383,34 @@ the writes to it work on the hardware.**
 `floppy.speed=N` (1-8, `core/src/disk.c`) now makes the virtual drive N times faster on any
 kernel. trackdisk only waits for its tracks, so faster is safe for AmigaOS; custom game loaders may
 mind, so it stays off unless asked for. Bench kernels default to 8.
+
+## 13. Workbench on the SE (2 December 2026)
+
+With `floppy.speed=8` the owner's SE booted Workbench 3.1.4 from the floppy image. It showed on
+the SE's own screen at 640 x 342 interlaced, fitted to 512 x 342, and a **USB mouse on the Pi 3B
+moved the pointer**. The owner found it slow; the floppy is the likely part, since every program
+loads from it.
+
+So the owner's disks now also make a hardfile. `tools/mkhdf.py` (standard library only) writes a
+single-partition FFS image in WinUAE's geometry, the one `alice68hdf.device`'s `hdf_single`
+expects:
+
+- 1 surface, 32 sectors, 2 reserved blocks, the root at (2 + blocks - 1) / 2;
+- the floppies' trees copied with their protection bits and dates, files added from the PC;
+- with `--check`, every file read back and compared, and the bitmap counted.
+
+The 32 MB `Workbench.hdf` holds Workbench, the A1200 modules, Fonts, Locale, Extras and the
+640 x 342 screen: 430 files, all read back as written. It boots with `hdf.boot=Workbench` and
+Kickstart alone as the initramfs. With `se.sd=amiga` the card goes to AmigaOS (read-only on the
+Pi 3), and that boot writes no `alice68.log`.
+
+The SE's ADB mouse does not move the Amiga's pointer: nothing in the kernel talks to the SE's ADB
+yet. **Next:** an ADB host in the kernel. It will poll the SE's mouse and keyboard through the
+SE's VIA, as the SE's ROM does, and feed the Amiga's mouse port and keyboard. What it touches on
+the SE:
+
+- VIA port B bits 4-5 (the ADB state lines; the other bits keep their direction and value);
+- the VIA's shift register, ACR's shift mode, and the shift register's interrupt flag.
+
+It is to be written and tested first against Aurora68's model of the SE's transceiver
+(`tools/adb_test.c`) and its record of how the ROM drives it (docs/08 item 151).
