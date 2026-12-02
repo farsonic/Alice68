@@ -364,3 +364,22 @@ The VIA, the IWM (no motor or head movement), the 5380, the sound buffer and the
 not touched, and the PiStorm's CPLD is never programmed (FRF's standalone start leaves
 `ps_cpld_load` out). Anything that will touch the SE's chips (ADB through the VIA, the speaker,
 SCSI) is to be said first and to follow what Aurora68 already does on this SE.
+
+## 12. The test card on the SE, and a floppy that boots at real speed (2 December 2026)
+
+The second `alice68.log` from the SE answers the question of the first:
+
+- **The floppy is being read.** Track transfers went 3, 19, 37 ... 225 over a minute, about four a
+  second, a real drive's speed, with the head stepping and the drive's status polled.
+- **The display stays off meanwhile.** DMACON has no bitplane DMA, BPLCON0 0 planes, COLOR00 $111.
+  AmigaOS shows nothing while a floppy boots until a screen opens, so the SE showed black and HDMI
+  kept the splash.
+- **The bench hid it.** Its drive turned eight times faster, and a Workbench 3.1.4 floppy boot at
+  real speed takes minutes.
+
+With the next kernel the SE showed the test card for 5 seconds, then black: **the SE's screen and
+the writes to it work on the hardware.**
+
+`floppy.speed=N` (1-8, `core/src/disk.c`) now makes the virtual drive N times faster on any
+kernel. trackdisk only waits for its tracks, so faster is safe for AmigaOS; custom game loaders may
+mind, so it stays off unless asked for. Bench kernels default to 8.

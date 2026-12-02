@@ -848,6 +848,15 @@ void parse_cmdline(const char *cmdline)
         if ((t = find_token(cmdline, "aga.scale=")))  frf_boot_scale = t[sizeof("aga.scale=") - 1] - '0';
         if (find_token(cmdline, "aga.nobootlog")) { extern volatile int frf_bootlog_on; frf_bootlog_on = 0; }
     }
+    /* Alice68: floppy.speed=N, the virtual floppy drive N times faster (core/src/disk.c) */
+    {
+        extern int alice_floppy_speed;
+        const char *t;
+        if ((t = find_token(cmdline, "floppy.speed="))) {
+            int n = t[sizeof("floppy.speed=") - 1] - '0';
+            if (n >= 1 && n <= 8) alice_floppy_speed = n;
+        }
+    }
     /* Alice68: alice68.board=se, the Macintosh SE as the board (src/alice/se) */
     {
         extern void aliceSeOptions(void);

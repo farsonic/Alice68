@@ -38,6 +38,11 @@
 #ifdef FRF_VIRTUAL_AGA
 /* Alice68: how far a floppy boot gets (src/alice/se/alice_se.c logs it in the heartbeat) */
 volatile uint32_t alice_bench_dsklen, alice_bench_dskdone, alice_bench_spin, alice_bench_synced;
+#ifdef ALICE68_BENCH
+int alice_floppy_speed = 8;
+#else
+int alice_floppy_speed = 1;
+#endif
 volatile uint8_t alice_bench_prbs[32]; volatile uint32_t alice_bench_nprb, alice_bench_dmaok, alice_bench_lastlen, alice_bench_dmacon;
 #endif
 
@@ -418,12 +423,14 @@ void dsk_line_tick(aga_t *a)
         if (dr->pos >= dr->mfm_words) dr->pos = 0;
     }
     int words = (dr->sectors == 11) ? DSK_WORDS_PER_LINE : 2 * DSK_WORDS_PER_LINE;
-#ifdef ALICE68_BENCH
-    /* Alice68 bench kernels: under QEMU the chipset runs about four times
-       slower than real time while Kickstart's disk timeouts run in real time,
-       so a track never arrived before trackdisk gave up. The bench's drive
-       turns eight times faster (docs/SE-BRINGUP.md, step 7). */
-    words *= 8;
+#ifdef FRF_VIRTUAL_AGA
+    /* Alice68: floppy.speed=N, the virtual drive N times faster (1-8): a
+       Workbench floppy boots in a fraction of the time; trackdisk only waits
+       for its tracks, so faster is safe for AmigaOS (custom game loaders may
+       mind). Bench kernels default to 8: under QEMU the chipset runs about
+       four times slower than real time while Kickstart's disk timeouts run in
+       real time (docs/SE-BRINGUP.md, steps 7 and 12). */
+    words *= alice_floppy_speed;
 #endif
     for (int i = 0; i < words; i++) head_word(a, dr);
 }
