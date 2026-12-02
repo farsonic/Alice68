@@ -339,6 +339,50 @@ static void seBusStart(void)
 }
 #endif
 
+static void sendRow(int y, const uint8_t *bits);
+
+#ifndef ALICE68_BENCH
+// The test card, sent once when the bus comes up and held for 5 s: white,
+// a black frame 8 pixels wide, a grey checker band across the middle and a
+// black cross. Kickstart's first frames are all black, which on an SE looks
+// just like a tube that is switched off; this shows the screen is on and the
+// writes arrive.
+static void testCard(void)
+{
+    static uint8_t row[SE_ROW_BYTES];
+    for (int y = 0; y < SE_SCREEN_H; y++) {
+        for (int b = 0; b < SE_ROW_BYTES; b++) {
+            uint8_t bits = 0;
+            for (int k = 0; k < 8; k++) {
+                int x = b * 8 + k;
+                int black = x < 8 || x >= SE_SCREEN_W - 8 || y < 8 || y >= SE_SCREEN_H - 8;
+                if (y >= 151 && y < 191) {
+                    black |= (x ^ y) & 1;                                   // the grey band
+                }
+                int d = x * SE_SCREEN_H - y * SE_SCREEN_W;                   // the two diagonals
+                int e = x * SE_SCREEN_H - (SE_SCREEN_H - 1 - y) * SE_SCREEN_W;
+                black |= (d < 0 ? -d : d) < 2 * SE_SCREEN_W || (e < 0 ? -e : e) < 2 * SE_SCREEN_W;
+                if (black) {
+                    bits |= (uint8_t)(0x80 >> k);
+                }
+            }
+            row[b] = bits;
+        }
+        sendRow(y, row);
+    }
+    kprintf("[SE] test card on the SE's screen (white, black frame, grey band, cross), held 5 s\n");
+    uint64_t hz;
+    uint64_t t0;
+    uint64_t t;
+    __asm__ volatile("mrs %0, CNTFRQ_EL0" : "=r"(hz));
+    __asm__ volatile("mrs %0, CNTVCT_EL0" : "=r"(t0));
+    do {
+        __asm__ volatile("mrs %0, CNTVCT_EL0" : "=r"(t));
+    } while (t - t0 < hz * 5);
+    shadow_valid = 0;                       // the Amiga's picture is sent whole after it
+}
+#endif
+
 static void sendRow(int y, const uint8_t *bits)
 {
 #ifdef ALICE68_BENCH
@@ -471,6 +515,10 @@ void aliceSeService(void)
             return;                 // the bus is taken with the first picture, after the boot's own use of the pins
         }
         seBusStart();
+        if (bus_up) {
+            testCard();
+            return;
+        }
     }
 #endif
     for (int w = 0; w < SE_DIRTY_WORDS; w++) {
