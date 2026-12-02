@@ -42,9 +42,11 @@ static int real_talk(int addr, int reg, uint8_t *o)
     return 0;
 }
 static int real_srq(int addr) { return (rk.has && rk.addr != addr) || (rm.has && rm.addr != addr); }
+static uint32_t stale_flags;                 /* a data state entered with the flag still set (this test's addition) */
 static void tr_state(int s)
 {
     int old = tr.st;
+    if ((s == 1 || s == 2) && (rv.ifr & 4) && !tr.pending) stale_flags++;   /* a real VIA would show the old flag at once */
     tr.st = s;
     tr.timed_out = 0;
     if (s == 0) {
@@ -151,8 +153,10 @@ static void scenes(int mame_like, int hw)
 #define CHECK(c, s) do { snprintf(what, sizeof what, "%s: %s", v, s); ok(c, what); } while (0)
 
     reset_world(mame_like, hw);
+    stale_flags = 0;
     steps(6);
     CHECK(m_calls == 0 && reports == 0, "nothing to say: no reports");
+    CHECK(stale_flags == 0, "never a data state with the last byte's flag still set (the SE's first run: the command read back as data)");
     CHECK(tr.unexpected == 0, "nothing to say: never a data state out of idle without an event");
 
     reset_world(mame_like, hw);

@@ -114,6 +114,7 @@ static int readData(uint8_t *out, int max, int *srq)
     int answered = 1;
     *srq = 0;
     for (int k = 0; k < 9; k++) {
+        io->write(REG_IFR, IFR_SR);             // no flag left over from the byte before
         setState(1 + (k & 1));
         if (!waitFlag(FLAG_US)) {
             traceFlag('t', 1 + (k & 1), lineLow(), 0);   // no flag: timed out
@@ -191,6 +192,12 @@ int seAdbTalk(int addr, int reg, uint8_t *out, int max, int *from)
     int srq;
     int cmd_low = lineLow();
     traceFlag('c', 0, cmd_low, io->read(REG_IFR));
+    // The command's flag cleared before the data states: left set, the first
+    // data state "finds" it at once and reads the command still in the shift
+    // register as the first byte. On the SE that was every Talk ($3C, "button
+    // down, 60 down", for the mouse; the keyboard's $2C, the / key), seen in
+    // the trace of the owner's first run (docs/SE-BRINGUP.md, step 16).
+    io->write(REG_IFR, IFR_SR);
     if (cmd_low) {
         // the transceiver had its own byte: the command was not sent, its data is read
         // instead (only from the idle state, before the first command)

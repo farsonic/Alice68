@@ -461,3 +461,23 @@ Workbench complained that its disk was write-protected. On the Pi 3, `brcm-sdhc.
 the whole card read-only by default. `dtoverlay=sdhc,unit0=rw` in `config.txt`, with
 `overlays/sdhc.dtbo` on the card (built with the kernel), makes the hardfile writable.
 `alice68hdf.device` writes only inside the hardfile's own clusters, never the FAT.
+
+## 16. The ADB trace from the SE: the command read back as data (2 December 2026)
+
+The owner photographed the trace on the HDMI splash (a hardfile boot, so not on the card). Every
+transaction looked the same:
+
+    cmd 3c:  c0h07  d1h3c  d2Lff  d1Lff
+
+The command went out (its flag, line high). Then the first "data" byte was $3C, the command
+itself, with the line high, followed by the transceiver's real time-out: line low, $FF. The
+host had not cleared the shift register's flag after the command. The first data state found
+that flag at once and read the command, still in the shift register, as the first byte. For
+the mouse, $3C is "button down, 60 down" on every poll: the clicking, the pointer dropping to
+the bottom even under the USB mouse, and no real ADB mouse at all. For the keyboard, $2C is the
+/ key.
+
+Aurora68's model sets the flag and the data byte at the same moment as the state change, so it
+could not show this. The host now clears the flag after the command and before each data state.
+The test's copy of the model counts a data state entered with the flag still set: it fails the
+old host in all three variants and passes the new one (40 checks).
