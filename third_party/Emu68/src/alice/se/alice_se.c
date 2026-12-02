@@ -379,7 +379,13 @@ static uint64_t nowUs(void)
 }
 
 static const struct SeAdbIo ADB_IO = { viaRead, viaWrite, nowUs };
-extern void aga_virtual_mouse_update(int dx, int dy, unsigned buttons);
+extern void aga_virtual_mouse_source(int src, int dx, int dy, unsigned buttons);
+
+// the SE's ADB mouse as a mouse of its own: its button never releases a USB mouse's (aga_glue.c)
+static void adbMouse(int dx, int dy, unsigned buttons)
+{
+    aga_virtual_mouse_source(1, dx, dy, buttons);
+}
 extern void frf_native_usb_keyboard_boot_report(const uint8_t report[8]) __attribute__((weak));
 static struct SeAdbStats adb_stats;
 static int adb_up;
@@ -414,7 +420,7 @@ static void adbService(void)
         kprintf("[SE] ADB: polling the SE's keyboard (address 2) and mouse (address 3) through its VIA\n");
     }
     uint32_t errors = adb_stats.errors;
-    seAdbStep(aga_virtual_mouse_update, adbKeyboard, &adb_stats);
+    seAdbStep(adbMouse, adbKeyboard, &adb_stats);
     if (adb_stats.errors != errors) {
         if (++adb_fail_run == 10) {
             kprintf("[SE] ADB: the transceiver does not answer (10 polls): trying once a second\n");

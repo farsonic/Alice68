@@ -211,16 +211,28 @@ void aga_virtual_pad_buttons(int port,uint32_t buttons)
  if(port==1 && (buttons&4u))mask|=0x1000u;
  __atomic_store_n(&frf_pad_potgor[port],mask,__ATOMIC_RELEASE);
 }
+/* Alice68: more than one mouse at once (the SE board's ADB mouse beside USB
+   and Bluetooth ones, from two cores): each source keeps its own buttons and
+   the Amiga sees a button down while any source holds it; the movement adds
+   up, atomically. Source 0 is USB and Bluetooth (aga_virtual_mouse_update),
+   1 the SE's ADB (src/alice/se/se_adb.c). */
+static volatile uint8_t frf_src_buttons[2];
+void aga_virtual_mouse_source(int src, int dx, int dy, unsigned buttons)
+{
+    if (src < 0 || src > 1) src = 0;
+    uint8_t x = (uint8_t)(__atomic_add_fetch(&frf_mouse_x, (uint8_t)dx, __ATOMIC_ACQ_REL));
+    uint8_t y = (uint8_t)(__atomic_add_fetch(&frf_mouse_y, (uint8_t)dy, __ATOMIC_ACQ_REL));
+    __atomic_store_n(&frf_joydat[0], (uint16_t)(((uint16_t)y << 8) | x), __ATOMIC_RELEASE);
+    __atomic_store_n(&frf_src_buttons[src], (uint8_t)buttons, __ATOMIC_RELEASE);
+    uint8_t all = (uint8_t)(__atomic_load_n(&frf_src_buttons[0], __ATOMIC_ACQUIRE) |
+                            __atomic_load_n(&frf_src_buttons[1], __ATOMIC_ACQUIRE));
+    frf_mouse_buttons = all;
+    if (all & 1u) __atomic_fetch_or(&frf_fire_bits, 1u, __ATOMIC_ACQ_REL);
+    else          __atomic_fetch_and(&frf_fire_bits, (uint8_t)~1u, __ATOMIC_ACQ_REL);
+}
 void aga_virtual_mouse_update(int dx, int dy, unsigned buttons)
 {
-    frf_mouse_x = (uint8_t)(frf_mouse_x + dx);
-    frf_mouse_y = (uint8_t)(frf_mouse_y + dy);
-    __atomic_store_n(&frf_joydat[0],
-                     (uint16_t)(((uint16_t)frf_mouse_y << 8) | frf_mouse_x),
-                     __ATOMIC_RELEASE);
-    frf_mouse_buttons = (uint8_t)buttons;
-    if (buttons & 1u) __atomic_fetch_or(&frf_fire_bits, 1u, __ATOMIC_ACQ_REL);
-    else              __atomic_fetch_and(&frf_fire_bits, (uint8_t)~1u, __ATOMIC_ACQ_REL);
+    aga_virtual_mouse_source(0, dx, dy, buttons);
 }
 static uint16_t frf_virtual_potgor_value(void)
 {

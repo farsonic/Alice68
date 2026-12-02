@@ -301,8 +301,8 @@ void seAdbStep(void (*mouse)(int dx, int dy, unsigned buttons), void (*report)(c
     if (st) {
         st->talks++;
     }
-    if (n < 2) {
-        return;
+    if (n != 2) {
+        return;                                 // register 0 of a mouse or keyboard is two bytes: anything else is not taken
     }
     if (from == SE_ADB_MOUSE) {
         int dy = d[0] & 0x7f;
