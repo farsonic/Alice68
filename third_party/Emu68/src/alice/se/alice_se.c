@@ -25,6 +25,8 @@
 //                          held for half a second (until then 98,18,640,256: a PAL Workbench)
 //   se.ram=KB              the SE's own memory, 1024, 2048, 2560 or 4096 (default): its screen
 //                          buffer starts 0x5900 bytes below the top (Aurora68's psmac_board_se.c)
+//   se.bus=off             never touch the SE's bus: no reset, no reads, no screen writes (the
+//                          picture is converted and counted, HDMI shows the Amiga as usual)
 
 #include <stdint.h>
 #include "se_screen.h"
@@ -50,6 +52,7 @@ static int win_h = 256;
 static int pan_x;
 static int pan_y;
 static uint32_t se_ram_kb = 4096;
+static int bus_off;                     // se.bus=off
 
 // the frame core 3 handed over: stable for 20 ms after it is published
 static const uint32_t *volatile frame_now;
@@ -159,6 +162,10 @@ void aliceSeOptions(void)
         if (readNumbers(v, n, 1) == 1 && (n[0] == 1024 || n[0] == 2048 || n[0] == 2560 || n[0] == 4096)) {
             se_ram_kb = (uint32_t)n[0];
         }
+    }
+    if ((v = bootValue("se.bus")) && wordIs(v, "off")) {
+        bus_off = 1;
+        kprintf("[SE] se.bus=off: the SE's bus is never touched\n");
     }
     if ((v = bootValue("se.pan"))) {
         int n[2];
@@ -337,7 +344,13 @@ static void sendRow(int y, const uint8_t *bits)
 #ifdef ALICE68_BENCH
     benchRow(y, bits);
 #else
+    // only ever inside the screen buffer: below $400000 whatever se.ram is, never
+    // a chip (the SE's I/O is at $580000 and above)
     uint32_t at = screenBase() + (uint32_t)y * SE_ROW_BYTES;
+    if (!bus_up || y < 0 || y >= SE_SCREEN_H || at + SE_ROW_BYTES > (se_ram_kb << 10)) {
+        rows_sent++;
+        return;
+    }
     for (int i = 0; i < SE_ROW_BYTES; i += 2) {
         ps_write_16(at + i, ((uint32_t)bits[i] << 8) | bits[i + 1]);
     }
@@ -453,7 +466,7 @@ void aliceSeService(void)
 #ifdef ALICE68_BENCH
     benchFrame();
 #else
-    if (!bus_up) {
+    if (!bus_up && !bus_off) {
         if (!shadow_valid) {
             return;                 // the bus is taken with the first picture, after the boot's own use of the pins
         }
