@@ -5,6 +5,7 @@
     python3 tools/adf.py get IMAGE PATH OUT         copy a file out
     python3 tools/adf.py put IMAGE PATH IN          add a file (replacing one of that name)
     python3 tools/adf.py rm IMAGE PATH...           delete files (a directory: the files in it)
+    python3 tools/adf.py mkdir IMAGE PATH           make a directory (its parent must be there)
     python3 tools/adf.py free IMAGE                 free blocks
 
 Written from the AmigaDOS file system's documented layout (root block 880, hash
@@ -241,6 +242,36 @@ class Adf:
         self.stamp(r, BS - 40)
         self.put_blk(self.root, self.checksum(r))
 
+    def mkdir(self, path):
+        parts = [p for p in path.split('/') if p]
+        parent = self.lookup('/'.join(parts[:-1])) if len(parts) > 1 else self.root
+        if parent is None:
+            raise SystemExit('no directory for %s' % path)
+        if self.lookup(path) is not None:
+            return
+        if self.free_count() < 1:
+            raise SystemExit('disk full: %s' % path)
+        name = parts[-1]
+        hdr = self.alloc()
+        b = bytearray(BS)
+        struct.pack_into('>I', b, 0, T_HEADER)
+        struct.pack_into('>I', b, 4, hdr)
+        struct.pack_into('>I', b, BS - 12, parent)
+        struct.pack_into('>i', b, BS - 4, ST_DIR)
+        self.stamp(b, BS - 92)
+        nb = name.encode('latin-1')[:30]
+        b[BS - 80] = len(nb)
+        b[BS - 79:BS - 79 + len(nb)] = nb
+        h = self.name_hash(name)
+        d = self.blk(parent)
+        struct.pack_into('>I', b, BS - 16, u32(d, 24 + 4 * h))    # chain the old first entry behind
+        struct.pack_into('>I', d, 24 + 4 * h, hdr)
+        self.put_blk(parent, self.checksum(d))
+        self.put_blk(hdr, self.checksum(b))
+        r = self.blk(self.root)
+        self.stamp(r, BS - 40)
+        self.put_blk(self.root, self.checksum(r))
+
     def save(self):
         open(self.path, 'wb').write(self.d)
 
@@ -277,6 +308,9 @@ def main(a):
                 parts = [p for p in path.split('/') if p]
                 parent = img.lookup('/'.join(parts[:-1])) if len(parts) > 1 else img.root
                 img.delete(parent, parts[-1])
+        img.save()
+    elif cmd == 'mkdir':
+        img.mkdir(a[2])
         img.save()
     elif cmd == 'free':
         print('%d of %d blocks free (%s)' % (img.free_count(), img.blocks, 'FFS' if img.ffs else 'OFS'))
