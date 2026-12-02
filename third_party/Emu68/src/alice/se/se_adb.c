@@ -109,13 +109,11 @@ void seAdbTraceStart(uint8_t cmd)
 // (0: nobody answered), -1 if the transceiver stopped clocking.
 static int readData(uint8_t *out, int max, int *srq)
 {
-    shiftMode(ACR_IN);
     int n = 0;
     int answered = 1;
     *srq = 0;
     for (int k = 0; k < 9; k++) {
-        io->write(REG_IFR, IFR_SR);             // no flag left over from the byte before
-        setState(1 + (k & 1));
+        setState(1 + (k & 1));                  // the shift register was read after the last flag: cleared, re-armed
         if (!waitFlag(FLAG_US)) {
             traceFlag('t', 1 + (k & 1), lineLow(), 0);   // no flag: timed out
             return -1;
@@ -161,6 +159,7 @@ static int idleEvent(uint8_t *out, int max, int *addr)
     if (!(io->read(REG_IFR) & IFR_SR)) {
         return 0;
     }
+    shiftMode(ACR_IN);
     (void)io->read(REG_SR);                     // the byte to throw away
     int srq;
     int n = readData(out, max, &srq);
@@ -192,16 +191,19 @@ int seAdbTalk(int addr, int reg, uint8_t *out, int max, int *from)
     int srq;
     int cmd_low = lineLow();
     traceFlag('c', 0, cmd_low, io->read(REG_IFR));
-    // The command's flag cleared before the data states: left set, the first
-    // data state "finds" it at once and reads the command still in the shift
-    // register as the first byte. On the SE that was every Talk ($3C, "button
-    // down, 60 down", for the mouse; the keyboard's $2C, the / key), seen in
-    // the trace of the owner's first run (docs/SE-BRINGUP.md, step 16).
-    io->write(REG_IFR, IFR_SR);
+    // Before the data states: the shift register to shift in, then one read of
+    // it, which clears the command's flag and restarts the VIA's bit counter
+    // (Linux's via-macii does the same). Left alone, the first data state
+    // "finds" the command's flag at once and reads the command as data ($3C,
+    // "button down, 60 down", for the mouse: the SE's first trace); cleared
+    // through the IFR instead, the counter is not restarted and no byte ever
+    // completes (the second trace). docs/SE-BRINGUP.md, steps 16 and 17.
+    shiftMode(ACR_IN);
+    (void)io->read(REG_SR);
     if (cmd_low) {
         // the transceiver had its own byte: the command was not sent, its data is read
-        // instead (only from the idle state, before the first command)
-        (void)io->read(REG_SR);                 // its first byte, the command
+        // instead (only from the idle state, before the first command; the read just
+        // above took its first byte, the command)
         n = readData(out, max, &srq);
         *from = last_addr;
         return n < 0 ? -1 : n;
@@ -222,6 +224,8 @@ int seAdbReset(void)
     int srq;
     uint8_t junk[8];
     if (ok) {
+        shiftMode(ACR_IN);
+        (void)io->read(REG_SR);
         (void)readData(junk, 8, &srq);
     }
     setState(3);

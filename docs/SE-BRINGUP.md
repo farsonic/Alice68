@@ -481,3 +481,21 @@ Aurora68's model sets the flag and the data byte at the same moment as the state
 could not show this. The host now clears the flag after the command and before each data state.
 The test's copy of the model counts a data state entered with the flag still set: it fails the
 old host in all three variants and passes the new one (40 checks).
+
+## 17. The second trace: no byte after the command (2 December 2026)
+
+With step 16's fix the USB mouse was right again, but the ADB mouse still did nothing. The trace:
+
+    cmd 3c:  c0h07  t1L00
+
+The command went out, then the first data state never got a flag. The fix had cleared the flag
+by writing the IFR. On the 6522 that clears the flag but does not restart the shift register's
+bit counter: only reading or writing the shift register does. The counter had already finished
+its eight bits on the command, so in the data state it never counted another byte.
+
+The host now does what Linux's via-macii does after a command: the ACR to shift-in, one read of
+the shift register (which clears the flag and restarts the counter), then the data state. It does
+the same after the idle state's own byte and after SendReset, and no longer writes the IFR between
+data bytes (each byte's read of the shift register already re-arms it). The only IFR write left
+is the one at start-up. What the next trace should show: with nothing touched, `c0h07 d1L..`
+(the transceiver's time-out); with the mouse moved, `d1h.. d2h..` with its two bytes.
