@@ -70,6 +70,10 @@ void putByte(void *io_base, char chr)
 #ifdef FRF_VIRTUAL_AGA
     frf_bootlog_putc(chr);
     if (alice_klog_putc) alice_klog_putc(chr);
+    {   /* Alice68: the log kept for alice68.log on the card (src/alice/se/se_card.c) */
+        extern void aliceLogPutc(char c);
+        aliceLogPutc(chr);
+    }
     /* Alice68's SE board (src/alice/se): once the PiStorm's lines are the
        SE's bus, GPIO 14 is one of its data lines, so no bit-banged log */
     {

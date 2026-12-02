@@ -286,6 +286,14 @@ static uint32_t screenBase(void)
 }
 
 static int bus_up;
+// how far seBusStart has got, for the heartbeat on CPU1 (se_card.c): if CPU2
+// waits for ever on the SE, the log says at which step
+static volatile int bus_step;
+static const char *const BUS_STEPS[] = {
+    "not started", "PiStorm set-up (ps_setup_protocol)", "CPLD state machine reset", "SE reset pulse",
+    "read at $400000 (ROM overlay off)", "screen buffer test read", "screen buffer test write", "screen buffer read-back",
+    "up",
+};
 
 // Core 2, once: the PiStorm's lines become the SE's bus. Emu68's own set-up
 // of the classic PiStorm (FRF's standalone start leaves it out), a reset of
@@ -297,17 +305,29 @@ static void seBusStart(void)
 {
     kprintf("[SE] taking the PiStorm's lines for the SE's bus (log no longer on GPIO 14)\n");
     alice_gpio_log_off = 1;
+    bus_step = 1;
     ps_setup_protocol();
+    kprintf("[SE] bus: PiStorm protocol set up (GPIO, 200 MHz clock for the CPLD)\n");
+    bus_step = 2;
     ps_reset_state_machine();
+    kprintf("[SE] bus: CPLD state machine reset\n");
+    bus_step = 3;
     ps_pulse_reset();
-    (void)ps_read_16(0x400000);
+    kprintf("[SE] bus: SE reset pulsed\n");
+    bus_step = 4;
+    uint32_t rom = ps_read_16(0x400000) & 0xffff;
+    kprintf("[SE] bus: first cycle done, $400000 = $%04x (the SE ROM's first word is $4D1E for 256 KB SE ROMs)\n", rom);
     uint32_t base = screenBase();
+    bus_step = 5;
     uint32_t old = ps_read_16(base) & 0xffff;
+    bus_step = 6;
     ps_write_16(base, 0x5aa5);
+    bus_step = 7;
     uint32_t got = ps_read_16(base) & 0xffff;
     ps_write_16(base, old);
     kprintf("[SE] SE bus up: %u KB, screen buffer at $%06x; test word %s (read $%04x)\n",
             se_ram_kb, base, got == 0x5aa5 ? "read back as written" : "NOT read back", got);
+    bus_step = 8;
     bus_up = 1;
 }
 #endif
@@ -365,6 +385,24 @@ static void followWindow(void)
     win_w = w;
     win_h = h;
     kprintf("[SE] screen %s the window %dx%d at %d,%d\n", fitName(), win_w, win_h, win_x, win_y);
+}
+
+// CPU1, every 5 s (se_card.c): what the SE board is doing, even if CPU2 is stuck.
+void aliceSeHeartbeat(void)
+{
+    static uint32_t seq_before;
+    static uint32_t rows_before;
+    uint32_t seq = __atomic_load_n(&frame_seq, __ATOMIC_ACQUIRE);
+#ifdef ALICE68_BENCH
+    const char *step = "bench (no bus)";
+#else
+    int s = bus_step;
+    const char *step = s >= 0 && s <= 8 ? BUS_STEPS[s] : "?";
+#endif
+    kprintf("[SE] heartbeat: chipset frames %u (+%u), converted %u, rows sent %u (+%u), window %dx%d at %d,%d, bus: %s\n",
+            seq, seq - seq_before, frames_converted, rows_sent, rows_sent - rows_before, win_w, win_h, win_x, win_y, step);
+    seq_before = seq;
+    rows_before = rows_sent;
 }
 
 // Core 2, every turn of its loop.

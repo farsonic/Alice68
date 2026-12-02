@@ -298,3 +298,38 @@ What might not:
   GCC 14 miscompiles its vector code. If the Pi starts but the SE shows nothing, this is one
   suspect.
 - **The test word.** If its read-back fails, the bus or the memory size is wrong.
+
+## 11. The first boot on the SE, and a log on the card (2 December 2026)
+
+The owner's first card had only Alice68's files, without the Pi's firmware (`bootcode.bin`,
+`start.elf`, `fixup.dat`, the device tree). The Pi 3B did not start: its green light never
+flashed. With the firmware added, the Pi 3B in the SE booted Alice68. A photograph of the HDMI
+screen shows the splash:
+
+- video ready, Kickstart loaded, 68K running, USB ready;
+- `alice68hdf.device` reading the card through `brcm-sdhc.device`.
+
+So the kernel built with GCC 15 runs on this hardware. But the splash never handed over to the
+Amiga's picture, and the SE's screen stayed dark.
+
+There is no serial line on the SE: GPIO 14/15 are the PiStorm's data lines. The splash shows
+only the start. So, as in Aurora68 (`mac.logsave`), the kernel now saves its log on the boot
+card. `src/alice/se/se_card.c` is ported from Aurora68's `psmac_card.c`:
+
+- the BCM2835 sdhost driver and a small FAT16/FAT32 writer;
+- `alice68.log` in the card's root, made once and rewritten in place every 10 seconds
+  (`alice68.logsave=S`);
+- in the file, the boot's first 48 KB, then the latest 80 KB, with secrets (`wifi.psk`, keys,
+  tokens, Bluetooth link keys) as `***`.
+
+It runs on CPU1, a sector at a time. CPU2's PiStorm calls have no time limit, and if the SE's bus
+hangs, CPU2 waits for ever. CPU1 also writes a heartbeat every 5 seconds: chipset frames, frames
+converted, rows sent, the window, and which step of the bus set-up CPU2 has reached. While the
+log is written the card is the kernel's: on the SE board AmigaOS's SD drivers are left out of
+Emu68's ROM board (`se.sd=amiga` keeps them, and then nothing is written).
+
+On the bench (QEMU's Pi 3 with a 64 MB FAT16 card image), `alice68.log` appeared after the first
+10 seconds and grew with each save. It held the boot from Alice68's option line on, and 31
+heartbeats over 150 seconds.
+
+**Next:** the owner's run with this kernel, and its `alice68.log`.

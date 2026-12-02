@@ -2004,6 +2004,8 @@ void alice_net_poll(void)
 {
     extern void bt_pi_poll(void);
     extern void alice_status_loop(void), alice_status_poll(void);
+    extern void aliceCardService(void);
+    aliceCardService();                             /* alice68.log on the card, the SE board's heartbeat (src/alice/se/se_card.c) */
     alice_status_loop();                            /* CPU1's turn, timed for the status page */
     alice_status_poll();                            /* the status page, about once a second (alice_status.c) */
     bt_pi_poll();                                   /* Bluetooth (src/alice/bt/bt_pi.c): it waits for the board itself */

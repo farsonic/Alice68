@@ -385,7 +385,8 @@ if(FRF_VIRTUAL_AGA)
         ${CMAKE_SOURCE_DIR}/src/alice/bt/bthost.c
         ${CMAKE_SOURCE_DIR}/src/alice/bt/bt_pi.c
         ${CMAKE_SOURCE_DIR}/src/alice/se/alice_se.c
-        ${CMAKE_SOURCE_DIR}/src/alice/se/se_screen.c)
+        ${CMAKE_SOURCE_DIR}/src/alice/se/se_screen.c
+        ${CMAKE_SOURCE_DIR}/src/alice/se/se_card.c)
     target_include_directories(Emu68.elf PRIVATE ${CMAKE_SOURCE_DIR}/src/alice)
 endif()
 

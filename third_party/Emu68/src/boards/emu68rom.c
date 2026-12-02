@@ -213,13 +213,21 @@ static void map(struct ExpansionBoard *board)
     void *virt_base = (void*)((uintptr_t)board->map_base + 0x1000);
     void *status = alice_status_page ? alice_status_page() : NULL;
 
-#ifdef ALICE68_BENCH
-    /* Alice68 bench kernels (QEMU's Raspberry Pi 3), bench.nosd: no SD card
-       drivers in the ROM board. brcm-sdhc.device polls QEMU's SD controller
-       for ever, and the bench is for what comes after it (docs/SE-BRINGUP.md). */
+    /* Alice68: no SD card drivers in the ROM board (docs/SE-BRINGUP.md):
+       - on the SE board, or with alice68.log=card, the card is the kernel's
+         (src/alice/se/se_card.c writes alice68.log on it); se.sd=amiga keeps
+         the drivers instead, and then no log is written;
+       - on bench kernels with bench.nosd: brcm-sdhc.device polls QEMU's SD
+         controller for ever. */
     {
         extern const char *alice_bootargs(void);
+        extern int aliceCardWanted(void);
+        int drop = aliceCardWanted() && !strstr(alice_bootargs(), "se.sd=amiga");
+#ifdef ALICE68_BENCH
         if (strstr(alice_bootargs(), "bench.nosd"))
+            drop = 1;
+#endif
+        if (drop)
         {
             int out = 0;
             for (int i=0; roms[i].rom_base; i++)
@@ -228,10 +236,9 @@ static void map(struct ExpansionBoard *board)
                     roms[out++] = roms[i];
             }
             roms[out].rom_base = NULL;
-            kprintf("[BOARD] bench.nosd: no SD card drivers\n");
+            kprintf("[BOARD] no SD card drivers in the ROM board: the card is the kernel's\n");
         }
     }
-#endif
 
     if (status)
     {
