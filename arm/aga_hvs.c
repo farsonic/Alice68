@@ -1907,6 +1907,16 @@ static void card_fit(const struct aga_card_view *v, int *dx, int *dy, int *dw, i
             *dw = (int)((int64_t)sw * H / sh);
         }
     }
+    /* never smaller than the surface: the VideoCore IV's scaler takes a source only as wide
+       as its line buffer, and a wide one shrunk came out as garbage. A surface larger than the
+       display is shown 1:1 from its top-left corner (build_card_list cuts it at the edges) */
+    if (sw > W || sh > H || *dw < sw || *dh < sh) {
+        *dw = sw;
+        *dh = sh;
+        *dx = sw > W ? 0 : (W - sw) / 2;
+        *dy = sh > H ? 0 : (H - sh) / 2;
+        return;
+    }
     if (*dw < 1) *dw = 1;
     if (*dh < 1) *dh = 1;
     *dx = (W - *dw) / 2;
@@ -1922,10 +1932,12 @@ static void build_card_list(uint32_t block, const struct aga_card_view *v)
     uint32_t o = block + 1;
     uint32_t ctl = CTL_VALID | CTL_ALPHA_EXPAND | CTL_RGB_EXPAND | CTL_FORMAT(hvs_fmt) | CTL_PIXEL_ORDER(order);
     if (dw == (int)v->w && dh == (int)v->h) {
-        /* unity: POS0, POS2, POS3, PTR0, PTRCTX0, PITCH0 */
+        /* unity: POS0, POS2, POS3, PTR0, PTRCTX0, PITCH0; cut at the display's edges */
+        uint32_t uw = v->w > disp_w ? disp_w : v->w;
+        uint32_t uh = v->h > disp_h ? disp_h : v->h;
         ctl |= CTL_UNITY_VC4;
         dl_wr(o++, VC4_POS0(dx, dy));
-        dl_wr(o++, (v->w & 0xfff) | ((v->h & 0xfff) << 16) | (1UL << 30));   /* alpha FIXED: opaque */
+        dl_wr(o++, (uw & 0xfff) | ((uh & 0xfff) << 16) | (1UL << 30));   /* alpha FIXED: opaque */
         dl_wr(o++, 0xdeadbeefUL);
         dl_wr(o++, 0xc0000000UL | v->addr);
         dl_wr(o++, 0xdeadbeefUL);
@@ -2018,6 +2030,17 @@ int aga_video_card(const struct aga_card_view *v)
        ago means the last one is not taken yet - this frame's change waits for the next */
     if (cur_list && reg_rd(REG_DISPLACT1) == block) return 1;
     build_card_list(block, v);
+    {
+        static uint32_t said_w, said_h;
+        if (v->w != said_w || v->h != said_h) {
+            int dx, dy, dw, dh;
+            card_fit(v, &dx, &dy, &dw, &dh);
+            kprintf("[AGA] HDMI card: plane %ux%u -> %dx%d at %d,%d (%s)\n", v->w, v->h, dw, dh, dx, dy,
+                    dw == (int)v->w && dh == (int)v->h ? "unity" : "scaled");
+            said_w = v->w;
+            said_h = v->h;
+        }
+    }
     reg_wr(REG_DISPLIST1, block);
     cur_list = block;
     cur_card = 1;

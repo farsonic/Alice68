@@ -53,6 +53,8 @@
 #define AH_OFF_REQ_SE     0x100             // unit 1, the SE's own screen (struct ah_req too)
 #define AH_OFF_CURSOR     0x1000            // AH_CURSOR_MAX * AH_CURSOR_MAX * 4 bytes, rows of 256 bytes
 #define AH_OFF_CURSOR_SE  0x5000            // the SE's pointer image, the same way
+#define AH_OFF_LOG        0x9000            // the kernel's log, a ring (struct ah_hdr log_pos), kept
+#define AH_LOG_BYTES      0x7000            // across a 68k reset: C:HDMILog prints it
 #define AH_CURSOR_PITCH   (AH_CURSOR_MAX * 4)
 
 // Unit 1: the SE's own 512 x 342 screen as a second display. PrismRTG spans one Workbench over
@@ -85,7 +87,8 @@ struct ah_hdr {
     uint32_t se_w, se_h;                    // unit 1, the SE's screen (0: no such unit)
     uint32_t se_state;                      // AH_ST_* of unit 1
     uint32_t se_done_seq;                   // the last unit 1 request taken
-    uint32_t reserved[12];
+    uint32_t log_pos;                       // characters written to the log ring since the Pi started
+    uint32_t reserved[11];
 };
 
 // at AH_OFF_REQ, written by the 68k: seq odd while it writes, even (and new) when done

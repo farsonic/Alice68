@@ -615,3 +615,14 @@ overscan border. The two-display mode was therefore 1824 + 512 = 2336 x 984. Pri
 list is called BGRA, so the SE's unit now takes B8G8R8A8 surfaces as well. The converter
 byte-swaps them to 0x..RRGGBB (`SeSource.bgra`, with a test that a B8G8R8A8 picture gives the
 same bits as the A8R8G8B8 one).
+
+The owner's next try ended with HDMI garbled and the SE dark. The bench at the owner's size (QEMU's
+framebuffer at 1920 x 1080, `QEMUARGS` in `tools/run-qemu-pi3.sh`) asked for the right things: HDMI
+1920 x 1080 unscaled from a 2432-wide screen (9728 bytes a row), the SE 512 x 342 from x = 1920. So
+the fault is the real Pi's, and its log is needed, which a hardfile boot does not write to the card.
+The kernel's log now also goes into a 28 KB ring on the HDMI card (`AH_OFF_LOG`), which a 68k reset
+does not clear. `C:HDMILog` (`amiga/hdmi/hdmilog.c`) prints it with the card's state and both
+requests. After a bad screen: Ctrl-Amiga-Amiga, Shift held while booting, `HDMILog TAIL`. Checked on
+the bench, run from the boot Shell. The kernel also no longer shrinks a surface larger than the
+display: the VideoCore IV's scaler takes a source only as wide as its line buffer, so such a
+surface is shown 1:1 from its corner instead.

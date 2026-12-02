@@ -12,7 +12,8 @@
 # dist/se-bench/kernel8.img from BENCH=1 tools/build-alice68-se.sh), LOGDIR (default
 # /tmp/alice68-bench), SHOT (default 60), SD (an SD card image, optional), LOCK (a directory
 # that marks the bench as busy: one emulator at a time), USBIN=1 (a USB keyboard and mouse on the
-# Pi's USB, for kernels built with USB=1; the monitor's sendkey and mouse_move drive them).
+# Pi's USB, for kernels built with USB=1; the monitor's sendkey and mouse_move drive them),
+# QEMUARGS (more for QEMU, e.g. "-global bcm2835-fb.xres=1920 -global bcm2835-fb.yres=1080").
 # The default options: enable_cache alice68.board=se bench.nosd (QEMU's SD controller keeps
 # brcm-sdhc.device waiting for ever, so the SD drivers are left out).
 set -u
@@ -35,7 +36,7 @@ sd=()
 qemu-system-aarch64 -M raspi3b -smp 4 -m 1G -display none \
   -kernel "$IMG" -dtb "$DTB" -initrd "$ROM" -append "$OPTS" "${sd[@]}" \
   -serial stdio -serial null -monitor "unix:$mon,server,nowait" \
-  -accel tcg,tb-size=256 > "$LOGDIR/alice68.log" 2>&1 &
+  -accel tcg,tb-size=256 ${QEMUARGS:-} > "$LOGDIR/alice68.log" 2>&1 &
 pid=$!
 shot() {
     python3 - "$mon" "$LOGDIR/shot-$1.ppm" <<'EOF'

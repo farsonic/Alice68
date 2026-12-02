@@ -46,6 +46,8 @@ void aliceLogPutc(char c)
     if (c == '\r') {
         return;
     }
+    extern void aliceHdmiLogPutc(char c);
+    aliceHdmiLogPutc(c);            // and onto the HDMI card, for C:HDMILog (se_hdmi.c)
     if (log_head_len < LOG_HEAD) {
         log_head[log_head_len] = c;
         __atomic_store_n(&log_head_len, log_head_len + 1, __ATOMIC_RELEASE);

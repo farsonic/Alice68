@@ -69,10 +69,13 @@ static void boardMap(struct ExpansionBoard *board)
         mmu_map(ah_phys, (uintptr_t)ah_mem, AH_BOARD_BYTES, MMU_ACCESS_ | MMU_ISHARE_ | MMU_NC_, 0);
         __asm__ volatile("dsb ish; isb" ::: "memory");
     }
-    // a first start or a 68k RESET: the board where Kickstart put it, the request cleared
-    for (uint32_t i = 0; i < AH_BOARD_BYTES / 4; i++) {
+    // a first start or a 68k RESET: the board where Kickstart put it, the request cleared; the
+    // log ring kept (it says what happened before the reset), its position too
+    uint32_t keep_log = ((volatile struct ah_hdr *)ah_mem)->log_pos;
+    for (uint32_t i = 0; i < AH_OFF_LOG / 4; i++) {
         ((volatile uint32_t *)ah_mem)[i] = 0;
     }
+    ((volatile struct ah_hdr *)ah_mem)->log_pos = keep_log;
     mmu_map(ah_phys, board->map_base, AH_BOARD_BYTES, MMU_ACCESS_ | MMU_ISHARE_ | MMU_EL0_ | MMU_NC_, 0);
     __asm__ volatile("dsb ish; isb" ::: "memory");
     volatile struct ah_hdr *h = (volatile struct ah_hdr *)ah_mem;
@@ -243,8 +246,14 @@ int aliceHdmiFrame(void)
         h->state = AH_ST_NOHVS;
         return 0;
     }
-    if (!shown) {
-        kprintf("[SE] HDMI card: showing %ux%u format %u from $%08x on HDMI\n", v.w, v.h, v.fmt, v.addr);
+    static uint32_t said_w, said_h, said_pitch, said_addr;
+    if (!shown || v.w != said_w || v.h != said_h || v.pitch != said_pitch || (v.addr != said_addr && !shown)) {
+        kprintf("[SE] HDMI card: showing %ux%u format %u, %u bytes a row, from $%08x on HDMI\n",
+                v.w, v.h, v.fmt, v.pitch, v.addr);
+        said_w = v.w;
+        said_h = v.h;
+        said_pitch = v.pitch;
+        said_addr = v.addr;
     }
     shown = 1;
     h->state = AH_ST_SHOWN;
@@ -307,4 +316,19 @@ int aliceHdmiSeView(struct ah_req *r, const uint32_t **cursor)
     *r = last_se;
     *cursor = (const uint32_t *)(ah_mem + AH_OFF_CURSOR_SE);
     return 1;
+}
+
+// Every character of the kernel's log (support_rpi.c, through se_card.c's aliceLogPutc), once
+// the board has memory: into the ring at AH_OFF_LOG. Any core; a character lost in a race is
+// a character lost.
+void aliceHdmiLogPutc(char c)
+{
+    volatile uint8_t *m = ah_mem;
+    if (!m) {
+        return;
+    }
+    volatile struct ah_hdr *h = (volatile struct ah_hdr *)m;
+    uint32_t p = h->log_pos;
+    m[AH_OFF_LOG + p % AH_LOG_BYTES] = (uint8_t)c;
+    h->log_pos = p + 1;
 }
