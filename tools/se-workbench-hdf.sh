@@ -28,6 +28,10 @@
 # finds the HDMI card and the SE as the second display. The whole package is also kept as
 # SYS:PrismOS-Package, to install again or remove ("Remove PrismOS").
 #
+# EXTRA=DIR (in the environment): a drawer of your own programs, merged into the disk's root as it
+# is laid out there (DIR/C/Boing becomes C:Boing, DIR/Demos/... SYS:Demos/...), before anything else,
+# so its files win.
+#
 # Your disks and PrismOS are yours: nothing of them is in the repository, and the result is written
 # where you say, never into it.
 set -e
@@ -58,6 +62,10 @@ items=(--file "$work/Startup-Sequence:S/Startup-Sequence"
        --file "$work/screenmode.prefs:Prefs/Env-Archive/Sys/screenmode.prefs"
        --file "$here/amiga/out/HDMILog:C/HDMILog"
        --file "$here/amiga/out/videocoreiv.buffer:Libs/VideoBuffers/videocoreiv.buffer")
+if [ -n "${EXTRA:-}" ]; then
+    [ -d "$EXTRA" ] || { echo "EXTRA=$EXTRA is not a directory"; exit 1; }
+    items+=(--dir "$EXTRA:")
+fi
 
 if [ -n "$PKG" ]; then
     pkgdir=$work/pkg
