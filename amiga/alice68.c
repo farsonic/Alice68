@@ -14,6 +14,7 @@
  *   Alice68 SHOWCONFIG ...                boards, memory and Alice68's cards
  *   Alice68 MONITOR [DUMP]                tasks, backtraces and the logs (DUMP: as text)
  *   Alice68 WHEEL [NEWMOUSE]              the mouse wheel helper (run again: stop it)
+ *   Alice68 SCSI [ID n READ block]        the SE board's SCSI bus and its disks (read-only)
  *   Alice68 HELP                          the list
  *
  * Each subcommand is the tool it was before (Alice68-Status, Alice68-USBLog, ...), linked in
@@ -36,6 +37,7 @@ LONG monitor_main(const char *a, ULONG n);
 LONG wheel_main(const char *a, ULONG n);
 LONG card_main(const char *a, ULONG n);
 LONG bt_main(const char *a, ULONG n);
+LONG scsi_main(const char *a, ULONG n);
 
 static const struct { const char *name; LONG (*fn)(const char *, ULONG); const char *what; } cmds[] = {
     { "STATUS",     status_main,     "[LOOP]  the kernel's status page: cores, temperature, JIT, network" },
@@ -49,6 +51,7 @@ static const struct { const char *name; LONG (*fn)(const char *, ULONG); const c
     { "SHOWCONFIG", showconfig_main, "[SYS] [MEM] [BOARDS] [CARDS] [LIBS] [LOG] [ALL]" },
     { "MONITOR",    monitor_main,    "[DUMP]  tasks, backtraces and logs (DUMP: as text)" },
     { "WHEEL",      wheel_main,      "[NEWMOUSE]  the mouse wheel helper (run again: stop it)" },
+    { "SCSI",       scsi_main,       "[ID n READ block]  the SE board's SCSI bus and its disks (read-only)" },
 };
 #define NCMDS (sizeof cmds / sizeof cmds[0])
 #define PR_CLI 172

@@ -32,12 +32,17 @@
 //                          the SE's VIA otherwise: port B bits 4-5, the shift register, ACR's shift bits)
 //   se.hdmi=rtg            HDMI never shows the chipset's picture, only an RTG system's screen
 //                          (PrismRTG): the chipset on the SE, the card on HDMI, two screens
+//   se.scsi=off            leave the SE's 5380 alone: no SCSI disks for AmigaOS (se_scsicard.c runs
+//                          read-only commands on it otherwise, for alice68scsi.device)
 //   se.bus=off             never touch the SE's bus: no reset, no reads, no screen writes (the
 //                          picture is converted and counted, HDMI shows the Amiga as usual)
 
 #include <stdint.h>
 #include "se_screen.h"
 #include "se_adb.h"
+#include "se_scsi.h"
+
+void aliceScsiService(const struct SeScsiIo *io);     // se_scsicard.c
 #include "alice_hdmi.h"
 #ifndef ALICE68_BENCH
 #include "ps_protocol.h"
@@ -151,6 +156,8 @@ void aliceSeOptions(void)
     }
     extern void aliceHdmiOptions(const char *cmdline);
     aliceHdmiOptions(alice_bootargs());        // the HDMI card (se_hdmi.c)
+    extern void aliceScsiOptions(const char *cmdline);
+    aliceScsiOptions(alice_bootargs());        // the SCSI card (se_scsicard.c)
     if ((v = bootValue("se.fit"))) {
         if (wordIs(v, "crop")) {
             se_fit = SE_FIT_CROP;
@@ -389,6 +396,24 @@ static uint64_t nowUs(void)
 }
 
 static const struct SeAdbIo ADB_IO = { viaRead, viaWrite, nowUs };
+
+// ---- the SE's 5380 (se_scsi.c, se_scsicard.c): read on even addresses, written on odd ones ----
+// Aurora68's psmac_board_se.c SE_SCSI_RD/WR. The pseudo-DMA window ($5FF200) is never used: the
+// SE's BBU holds DTACK there until the 5380 raises DRQ, and this core's bus calls have no time limit.
+#define SE_SCSI_RD(reg) (0x5FF000u + ((uint32_t)(reg) << 4))
+#define SE_SCSI_WR(reg) (0x5FF001u + ((uint32_t)(reg) << 4))
+
+static uint8_t scsiRead(int reg)
+{
+    return (uint8_t)ps_read_8(SE_SCSI_RD(reg & 7));
+}
+
+static void scsiWrite(int reg, uint8_t value)
+{
+    ps_write_8(SE_SCSI_WR(reg & 7), value);
+}
+
+static const struct SeScsiIo SCSI_IO = { scsiRead, scsiWrite, nowUs };
 extern void aga_virtual_mouse_source(int src, int dx, int dy, unsigned buttons);
 
 // the SE's ADB mouse as a mouse of its own: its button never releases a USB mouse's (aga_glue.c)
@@ -595,6 +620,8 @@ void aliceSeHeartbeat(void)
             adb_off ? "off (se.adb=off)" : adb_up ? (adb_fail_run >= 10 ? "no answer" : "polling") : "not started",
             adb_stats.talks, adb_stats.mouse_reports, adb_stats.key_reports, adb_stats.errors);
 #endif
+    extern void aliceScsiHeartbeat(void);
+    aliceScsiHeartbeat();
 
     // the Amiga's side: is a display on, is the floppy being read, is the 68k
     // polling the drive (core/src/disk.c, arm/aga_glue.c)
@@ -701,6 +728,7 @@ void aliceSeService(void)
 converted:
 #ifdef ALICE68_BENCH
     benchFrame();
+    aliceScsiService(0);
 #else
     if (!bus_up && !bus_off) {
         if (!shadow_valid) {
@@ -714,6 +742,9 @@ converted:
     }
     if (bus_up) {
         adbService();
+        aliceScsiService(&SCSI_IO);
+    } else if (bus_off) {
+        aliceScsiService(0);
     }
 #endif
     for (int w = 0; w < SE_DIRTY_WORDS; w++) {

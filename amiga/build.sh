@@ -22,6 +22,7 @@ build alice68-usb.device device_start.S alice68-usb.c lvo.S
 python3 -I folder/mkdiskicons.py out            # the volumes' Disk.info, for alice68hdf.device
 build alice68hdf.device hdf/hdf_start.S hdf/alice68hdf.c hdf/folders.c hdf/isos.c hdf/hdf_core.c hdf/fatfs.c hdf/iso9660.c hdf/exfat.c hdf/uaem.c hdf/cmdedit.c hdf/cardsvc.c out/disk_icons.c lvo.S
 build alice68net.device device_start.S net/alice68net.c wifi/lvox.S lvo.S
+build alice68scsi.device device_start.S scsi/alice68scsi.c wifi/lvox.S lvo.S   # the SE board's SCSI card: the SE's disks, read-only
 build videocoreiv.buffer hdmi/hdmi_start.S hdmi/videocoreiv.c lvo.S     # the SE board's HDMI card, for PrismRTG
 build HDMILog hdmi/hdmilog_start.S hdmi/hdmilog.c lvo.S                  # C:HDMILog: the HDMI card's state and the kernel's log
 # C:Alice68: the Shell command, one program with subcommands (alice68.c). Each subcommand is the
@@ -44,6 +45,7 @@ sub netcheck.c netcheck_main
 sub showconfig.c showconfig_main
 sub monitor.c monitor_main
 sub wheel.c wheel_main
+sub scsi/scsilist.c scsi_main
 # CARD and BT: cardcmd.c on cardcore.c (also in Alice68Prefs), cmdedit.c and the options table
 for s in cardcmd.c cardcore.c hdf/cmdedit.c ../third_party/Emu68/src/raspi/alice_opts.c; do $CC $CFLAGS -c "$s" -o "out/cc_$(basename "$s").o"; done
 $LD -r -o out/sub_card.o out/cc_cardcmd.c.o out/cc_cardcore.c.o out/cc_cmdedit.c.o out/cc_alice_opts.c.o

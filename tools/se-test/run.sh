@@ -10,3 +10,5 @@ cc -std=gnu11 -O1 -Wall -Wextra -Werror -fsanitize=address,undefined -I$X -o "$o
 "$out" "$@"
 cc -std=gnu11 -O1 -Wall -Wextra -Werror -Wno-unused-function -Wno-unused-variable -fsanitize=address,undefined -I$X -o "$out-adb" adb_test.c $X/se_adb.c
 "$out-adb"
+cc -std=gnu11 -O1 -Wall -Wextra -Werror -fsanitize=address,undefined -I$X -I$X/.. -o "$out-scsi" scsi_test.c $X/se_scsi.c
+"$out-scsi"

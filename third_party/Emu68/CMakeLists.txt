@@ -388,7 +388,9 @@ if(FRF_VIRTUAL_AGA)
         ${CMAKE_SOURCE_DIR}/src/alice/se/se_screen.c
         ${CMAKE_SOURCE_DIR}/src/alice/se/se_card.c
         ${CMAKE_SOURCE_DIR}/src/alice/se/se_adb.c
-        ${CMAKE_SOURCE_DIR}/src/alice/se/se_hdmi.c)
+        ${CMAKE_SOURCE_DIR}/src/alice/se/se_hdmi.c
+        ${CMAKE_SOURCE_DIR}/src/alice/se/se_scsi.c
+        ${CMAKE_SOURCE_DIR}/src/alice/se/se_scsicard.c)
     target_include_directories(Emu68.elf PRIVATE ${CMAKE_SOURCE_DIR}/src/alice)
 endif()
 

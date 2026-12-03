@@ -28,6 +28,7 @@ through the SE's VIA, the speaker and SCSI. Those pieces are reused here as they
 6. **HDMI** beside the SE's screen: a second screen for an RTG system. Alice68's HDMI card, a
    Zorro II board, and `videocoreiv.buffer` for PrismRTG (step 18). Bench-tested; not yet on the SE.
 7. **SCSI.** An Amiga device for the SE's 5380, so the SE's own disks become Amiga drives.
+   Read-only first: `alice68scsi.device` and `Alice68 SCSI` (step 23). Tested on the PC; not yet on the SE.
 8. **Every Pi used so far:** 3B, 3B+, 3A+, Zero 2 W (the Pi 3 kernel), Pi 4 and CM4 (the Pi 4
    kernel).
 
@@ -713,3 +714,77 @@ cmdline.txt gives the card's part the dither back. `tools/se-test` checks both.
 **Build note:** the card's Pi 3 kernel is `USB=1 bash tools/build-alice68-se.sh`. Without `USB=1` there
 is no USB host, and the SE's ADB keyboard is silent too: its key reports go through the USB keyboard
 code (`frf_native_usb_keyboard_boot_report`, a weak symbol, absent then). The ADB mouse is not affected.
+
+## 23. The SE's SCSI disks, read-only (3 December 2026)
+
+The owner: "next up is to get the scsi chip working", reading first, writing only when the owner
+says so. The SE's NCR 5380 is on the SE's bus, and core 2 is the only core on it (step 10), so the
+kernel runs the chip and AmigaOS asks it through a board, as it asks the HDMI card (step 18).
+
+**The card.** `se_scsicard.c` offers a 64 KB Zorro II I/O board (manufacturer 0x6d73, product 0x6d,
+serial "SCSI", `alice_scsi.h`) on the SE board only. It carries one SCSI command at a time: the driver
+writes the command and adds one to `req_seq`; core 2 sees it on its next pass, after the ADB poll,
+runs the command, writes the result, the status byte and the data read (at most 8 KB a command), and
+sets `done_seq`. The heartbeat has an `[SE] scsi:` line with its counts; each kind of failure
+(device, command, result) is logged once.
+
+**The chip** (`se_scsi.c`, host-independent). Arbitration as ID 7, selection without ATN, as the SE
+ROM's SCSI Manager selects, a 250 ms selection timeout, then the phases by programmed I/O, one byte
+at a time with REQ and ACK in the initiator command register, until bus free. What it touches on the
+SE, and nothing else:
+
+- the 5380's eight registers, read at `$5FF000 + reg * 16` and written at `$5FF001 + reg * 16`
+  (Aurora68's `SE_SCSI_RD`/`SE_SCSI_WR`);
+- **not** the pseudo-DMA window at `$5FF200`: the SE's BBU holds DTACK there until the 5380 raises
+  DRQ, and core 2's bus calls have no time limit, so a DMA access at the wrong moment would hang the
+  bus for ever;
+- **not** the 5380's interrupt or VIA port B bit 6 (the SE's SCSI interrupt enable): everything is
+  polled, and every wait has a deadline.
+
+A bus reset (RST held 30 us, then the 250 ms the standard gives the devices) is made only when a
+device stops in the middle of a command (no REQ within the command's timeout, 10 s by default) or
+asks for a phase the command does not have (data out on a read).
+
+**Read-only.** The kernel runs only TEST UNIT READY, REQUEST SENSE, INQUIRY, MODE SENSE (6 and 10),
+READ CAPACITY, READ (6, 10 and 12), READ TOC and START UNIT without eject, with no data out
+(`seScsiAllowed`). Any other command is answered "refused" without a single access to the chip;
+`write_ok` in the card's header is 0. `se.scsi=off` in cmdline.txt leaves the 5380 alone altogether.
+
+**A bus with nothing on it.** Before the first command, and again while it floats, the bus is tested
+as Aurora68 tests it (its docs/08 item 70): the mode and initiator command registers cleared, so our
+5380 drives nothing, then eight readings 250 us apart. BSY or SEL asserted at every one means nothing
+is on the bus, or there is no terminator; the 5380 is then left alone, and the driver says so.
+
+**AmigaOS.** `alice68scsi.device` (DEVS:, `amiga/scsi/alice68scsi.c`): units 0-6 are the SCSI IDs.
+CMD_READ, TD_READ64 and NSCMD_TD_READ64 in whole blocks, split into commands of 8 KB; TD_GETGEOMETRY
+from INQUIRY and READ CAPACITY; HD_SCSICMD passed on (the kernel refuses what would write);
+CMD_WRITE, TD_WRITE64 and TD_FORMAT answer TDERR_WriteProt, and TD_PROTSTATUS says write-protected.
+A check condition is followed by REQUEST SENSE, and a unit attention or a disk coming ready is tried
+again. The device's process waits for the kernel in 2 ms timer steps after a short spin.
+`Alice68 SCSI` lists the bus's state and every device (vendor, product, type, size);
+`Alice68 SCSI ID n READ block` shows the first 64 bytes of a block, and names an Apple partition map
+('ER') or an Amiga Rigid Disk Block ('RDSK'). Both are on the SE Workbench disk
+(`tools/se-workbench-hdf.sh`).
+
+**The SE's disks are Macintosh disks.** Their partitions are HFS, which AmigaOS cannot read by
+itself: today the driver proves the bus and the reads. A disk partitioned for the Amiga, or a
+Macintosh filesystem for AmigaOS, comes later.
+
+**Tested on the PC.** `tools/se-test/scsi_test.c` runs `se_scsi.c` against a model of the 5380 and
+its bus written from the data sheet (the 5380 drives the data lines only while selecting or when the
+target command register matches the phase) with disks behind it: INQUIRY, READ CAPACITY, READ(6) and
+READ(10) with their data checked, a missing ID (timeout after 250 ms, SEL and BSY released), check
+condition and sense, a disk that stops in the middle (timeout, reset, the next command works), a disk
+that asks for data on a read (phase error, reset, nothing sent), a short buffer, a floating bus, and
+refused commands that never touch the chip. 30 checks, all pass. `amiga/test/harness_alice68scsi.py`
+checks the device's opens and its quick commands on machine68k; machine68k was not installed where it
+was written, so it has not run yet.
+
+**Speed, by estimate.** A byte in costs about six register accesses (49,730 for an 8 KB read in the
+model). At a microsecond or two an access through the PiStorm, that is some 80-160 KB/s, and 8 KB keeps
+core 2 from the screen and ADB for 50-100 ms. Pseudo-DMA would be several times faster, with DRQ read
+before every access; that is for later.
+
+**Only the SE can show:** that the 5380 answers at those addresses through Alice68's PiStorm set-up,
+the real speed, how the SE's own disk (or a BlueSCSI) takes selection without ATN, and whether 8 KB
+commands leave the pointer and the keyboard smooth enough.
