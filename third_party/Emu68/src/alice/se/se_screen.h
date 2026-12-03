@@ -29,7 +29,11 @@ enum SeTone {
     SE_TONE_MAC,        // light colours white, dark ones black, the rest dithered between: Workbench's
                         // grey desktop comes out white and its blue a light grey, as on a Mac
     SE_TONE_LINEAR,     // the luminance as it is, dithered
+    SE_TONE_CRISP,      // black or white, cut at SE_CRISP_CUT, no dither: an RTG desktop shown 1:1 (the
+                        // HDMI card's SE part), whose icons, frames and text then come out sharp, as a
+                        // Macintosh draws them; a blue selection bar goes black under its white text
 };
+#define SE_CRISP_CUT 140    // luminance at and above which SE_TONE_CRISP is white
 
 // The part of an AGA frame (0x00RRGGBB words) that is shown.
 struct SeSource {

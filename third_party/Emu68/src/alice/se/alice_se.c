@@ -20,6 +20,9 @@
 //   se.fit=stretch         the window stretched to 512 x 342
 //   se.tone=mac|linear     light colours white and dark ones black, dithered between (default:
 //                          Workbench's grey desktop comes out white), or the plain luminance
+//   se.cardtone=dither     the HDMI card's SE part (a PrismOS desktop spanning HDMI and the SE) dithered
+//                          as se.tone says; by default it is cut to black and white without a dither
+//                          (SE_TONE_CRISP), so icons, window frames and text stay sharp
 //   se.window=X,Y,W,H      a fixed window, in the chipset's 800 x 286 frame, doubled down the frame
 //                          when interlaced; without it the screen's own display window, once it has
 //                          held for half a second (until then 98,18,640,256: a PAL Workbench)
@@ -51,6 +54,7 @@ volatile int alice_gpio_log_off;
 
 static int se_fit = SE_FIT_SCALE;
 static int se_tone = SE_TONE_MAC;
+static int se_card_tone = SE_TONE_CRISP;
 static int win_fixed;                   // se.window= given
 static int win_x = 98;
 static int win_y = 18;
@@ -156,6 +160,9 @@ void aliceSeOptions(void)
     }
     if ((v = bootValue("se.tone")) && wordIs(v, "linear")) {
         se_tone = SE_TONE_LINEAR;
+    }
+    if ((v = bootValue("se.cardtone")) && wordIs(v, "dither")) {
+        se_card_tone = se_tone;
     }
     if ((v = bootValue("se.window"))) {
         int n[4];
@@ -659,7 +666,7 @@ void aliceSeService(void)
                 .pan_y = 0,
                 .bgra = card.format == AH_FMT_B8G8R8A8,
             };
-            seScreenConvert(&csrc, SE_FIT_CROP, se_tone, screen);
+            seScreenConvert(&csrc, SE_FIT_CROP, se_card_tone, screen);
             if (card.cur_on) {
                 drawCursor(screen, &card, card_cursor);
             }

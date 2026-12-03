@@ -689,3 +689,27 @@ cmdline.txt goes back to write-through. The board reports how long the clean tak
 (`clean_us`, `clean_max_us`); `C:HDMILog` prints it, and `HDMILog SPEED` measures the 68k reading
 and writing the card's memory next to other memory, for comparing the two settings. QEMU models no
 caches, so only the SE can show the speed and the clean's cost.
+
+## 22. Sharp buttons and icons on the SE (3 December 2026)
+
+The first look at the Macintosh windows on the SE: the title bars were right, but the buttons and text
+fields inside kept their Amiga bevels. A bevel's light edge is white on a black and white display, so
+each button showed only its bottom and right edges. And icons came out as checkerboards: the SE's
+conversion dithers every mid tone through an 8 x 8 Bayer matrix.
+
+**Buttons, fields, requesters, scroll bars** (NewIntuition, sent to PrismOS's author): in a window
+drawn the Macintosh way, frameiclass draws a push button as a black rounded rectangle (bold while
+pressed), and a recessed box, a text field and a drop box as one black rectangle, white inside; the
+frame box stays the same, so layouts do not move. System requesters get a white background instead
+of the light dither; scroll-bar knobs are white with a black outline on the grey track.
+
+**Icons and text: no dither for the HDMI card's SE part.** The PrismOS desktop reaches the SE pixel for
+pixel, so there is nothing to average and a dither only blurs. The SE part is now cut to black and
+white at luminance 140 (`SE_TONE_CRISP`): Workbench's grey $AAA white, the dark grey $666 black, and the
+blue $68B black, so a selected line's white text stays readable on it, as a Macintosh inverts a
+selection. The chipset's picture (games, the boot) keeps the dithered Mac tone. `se.cardtone=dither` in
+cmdline.txt gives the card's part the dither back. `tools/se-test` checks both.
+
+**Build note:** the card's Pi 3 kernel is `USB=1 bash tools/build-alice68-se.sh`. Without `USB=1` there
+is no USB host, and the SE's ADB keyboard is silent too: its key reports go through the USB keyboard
+code (`frf_native_usb_keyboard_boot_report`, a weak symbol, absent then). The ADB mouse is not affected.

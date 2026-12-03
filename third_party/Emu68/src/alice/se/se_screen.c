@@ -25,6 +25,9 @@ static const uint8_t BAYER[8][8] = {
 // white, its $68B blue about one pixel in four black).
 static uint8_t toneOf(int luma, int tone)
 {
+    if (tone == SE_TONE_CRISP) {            // 0 or 255: no cell of the matrix turns either over
+        return luma >= SE_CRISP_CUT ? 255 : 0;
+    }
     if (tone != SE_TONE_MAC) {
         return (uint8_t)luma;
     }

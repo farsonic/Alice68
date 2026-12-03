@@ -188,6 +188,26 @@ int main(int argc, char **argv)
         }
     }
 
+    // SE_TONE_CRISP (the HDMI card's SE part): black or white, never a dither. Four bands of 64 columns:
+    // dark grey $666, the blue $68B, Workbench grey $AAA, white.
+    {
+        static uint32_t card[512 * 8];
+        static const uint32_t band[4] = { 0x666666, 0x6688BB, 0xAAAAAA, 0xFFFFFF };
+        for (int i = 0; i < 512 * 8; i++) {
+            card[i] = band[(i % 512) / 128];
+        }
+        struct SeSource csrc = { .pixels = card, .pitch = 512, .width = 512, .height = 8,
+                                 .x = 0, .y = 0, .w = 512, .h = 8, .pan_x = 0, .pan_y = 0 };
+        seScreenConvert(&csrc, SE_FIT_CROP, SE_TONE_CRISP, screen);
+        check(blackIn(screen, 0, 0, 128, 8) == 128 * 8, "crisp: dark grey all black");
+        check(blackIn(screen, 128, 0, 256, 8) == 128 * 8, "crisp: the blue all black (white text stays readable)");
+        check(blackIn(screen, 256, 0, 384, 8) == 0, "crisp: Workbench grey all white");
+        check(blackIn(screen, 384, 0, 512, 8) == 0, "crisp: white all white");
+        seScreenConvert(&csrc, SE_FIT_CROP, SE_TONE_MAC, screen);
+        int dark = blackIn(screen, 0, 0, 128, 8);
+        check(dark > 0 && dark < 128 * 8, "mac tone: dark grey dithered (what se.cardtone=dither keeps)");
+    }
+
     printf(failures ? "%d FAILED\n" : "ALL OK\n", failures);
     return failures ? 1 : 0;
 }
