@@ -28,6 +28,7 @@
 #define FBCAP_INTSCALE   (1UL << 1)
 #define FBCAP_CURSOR     (1UL << 2)
 #define FBCAP_PASSTHRU   (1UL << 7)
+#define FBCAP_MONO       (1UL << 17)    /* black and white only: NewIntuition draws Macintosh windows there */
 #define FBMF_NATIVE      (1 << 0)
 #define FBMF_SCALED      (1 << 1)
 #define FBDF_CONNECTED   (1 << 0)
@@ -319,7 +320,7 @@ ULONG fb_open(struct VCBase *b, struct TagItem *tags)
            game's screen still comes up on the SE */
         scpy(u->name, "Macintosh SE", sizeof u->name);
         u->passthru = 1;
-        d->fd_Caps = FBCAP_PASSTHRU | FBCAP_CURSOR;
+        d->fd_Caps = FBCAP_PASSTHRU | FBCAP_CURSOR | FBCAP_MONO;
         d->fd_Formats = AH_FMT_MASK(AH_FMT_A8R8G8B8) | AH_FMT_MASK(AH_FMT_B8G8R8A8);
         d->fd_NativeWidth = (UWORD)h->se_w;
         d->fd_NativeHeight = (UWORD)h->se_h;

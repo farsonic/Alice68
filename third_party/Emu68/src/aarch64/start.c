@@ -1663,6 +1663,14 @@ void boot(void *dtree)
             };
             dt_add_property(dt_find_node("/emu68"), "vc4-mem", reg, 8);
 
+#ifdef AGA_PISTORM
+            /* Alice68's SE board: the HDMI card's memory write-back cached, written out to memory for
+               the HVS once a frame (src/alice/se/se_hdmi.c, hdmi.cache=off for write-through) */
+            extern int alice_hdmi_cached;
+            if (alice_hdmi_cached)
+                mmu_map(vid_base, vid_base, vid_memory * 1024*1024, MMU_ACCESS | MMU_ISHARE | MMU_ALLOW_EL0 | MMU_ATTR_CACHED, 0);
+            else
+#endif
             mmu_map(vid_base, vid_base, vid_memory * 1024*1024, MMU_ACCESS | MMU_ISHARE | MMU_ALLOW_EL0 | MMU_ATTR_WRITETHROUGH, 0);
         }
 

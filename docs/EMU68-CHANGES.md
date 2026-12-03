@@ -2,7 +2,7 @@
 
 Alice68's kernel is [Emu68](https://github.com/michalsc/Emu68) by Michal Schulz (MPL-2.0), at upstream commit `0ba3a89` (1.1.0-beta.1), changed in four layers. This page lists every Emu68 file that is not as it is upstream, who changed it and why. Emu68's files keep their MPL-2.0 headers and the changes to them are MPL-2.0; new files say their own licence.
 
-Made by `tools/emu68-changes.py` from git, at Alice68 `788679b`. To see any change itself:
+Made by `tools/emu68-changes.py` from git, at Alice68 `a28cb73`. To see any change itself:
 
 - AGA-PiStorm's layer: `arm/emu68-aga.patch` (its patch against Emu68 `0ba3a89`, as released);
 - the other layers: `git diff 2b56a31 HEAD -- third_party/Emu68/<file>`, or `git log 2b56a31..HEAD -- third_party/Emu68/<file>` for each commit.
@@ -14,7 +14,7 @@ Made by `tools/emu68-changes.py` from git, at Alice68 `788679b`. To see any chan
 | 3. **Emu68 `1_1_wip`** | an Emu68 change not yet in a release: data-cache range opcodes (`582253e`) | commit `a3b1681` |
 | 4. **Alice68** | the Pi 4 port, the USB card, the network card, the splash, `alice68hdf.device` on the ROM board | the commits since |
 
-**In numbers:** Emu68 at `0ba3a89` has 346 files; **319 of them are exactly as upstream**. AGA-PiStorm's patch changes 15 of them and adds 3; since then 18 files have been changed (10 of them also by AGA-PiStorm) and 5 removed, and 300 added - most of them TinyUSB and the new drivers, in files of their own.
+**In numbers:** Emu68 at `0ba3a89` has 346 files; **319 of them are exactly as upstream**. AGA-PiStorm's patch changes 15 of them and adds 3; since then 18 files have been changed (10 of them also by AGA-PiStorm) and 5 removed, and 302 added - most of them TinyUSB and the new drivers, in files of their own.
 
 **Alice68 has not changed the 68k translator** (`src/M68k_*.c`, `src/ExecutionLoop.c`): what differs there is AGA-PiStorm's, FRF's and Emu68's own development branch's (this sentence is checked by the script).
 
@@ -48,7 +48,7 @@ Lines per layer (added / removed), from each commit; a file changed by AGA-PiSto
 | File | FRF | Emu68 `1_1_wip` | Alice68 | What and why |
 |---|---|---|---|---|
 | `AGA-PISTORM-SOURCE.txt` (removed) | +0 -7 |  |  | **FRF:** AGA-PiStorm's note about where its Emu68 came from; removed in the merge (it describes AGA-PiStorm's package, not this tree; `docs/PROVENANCE.md` says the same) |
-| `CMakeLists.txt` * | +174 -0 |  | +41 -31 | **FRF:** the `FRF_VIRTUAL_AGA` build: the standalone machine, TinyUSB, the virtual CIAs, the Zorro III RAM board<br>**Alice68:** builds Alice68's xHCI driver, Neptune pass-through, splash, network card and status page (`src/alice/`); the SE board (`src/alice/se/`) and `ALICE68_BENCH`, the QEMU bench kernel |
+| `CMakeLists.txt` * | +174 -0 |  | +43 -32 | **FRF:** the `FRF_VIRTUAL_AGA` build: the standalone machine, TinyUSB, the virtual CIAs, the Zorro III RAM board<br>**Alice68:** builds Alice68's xHCI driver, Neptune pass-through, splash, network card and status page (`src/alice/`); the SE board (`src/alice/se/`) and `ALICE68_BENCH`, the QEMU bench kernel |
 | `build-scripts/README.md` (removed) | +0 -27 |  |  | **FRF:** Emu68's Docker build scripts, removed in the merge (Alice68 builds with `tools/build-alice68-pi4.sh`) |
 | `build-scripts/build-aarch64` (removed) | +0 -6 |  |  | **FRF:** as above |
 | `build-scripts/build-m68k-amigaos` (removed) | +0 -6 |  |  | **FRF:** as above |
@@ -61,7 +61,7 @@ Lines per layer (added / removed), from each commit; a file changed by AGA-PiSto
 | `src/M68k_LINEF.c` |  | +76 -0 |  | **Emu68:** private LINE-F opcodes for data-cache maintenance over an address range (Emu68 `582253e`, Lukasz Winczura, from Emu68's `1_1_wip`), which rondoval's `-rangeops` drivers use |
 | `src/M68k_SR.c` |  | +5 -0 |  | **Emu68:** as above: the supervisor check for those opcodes |
 | `src/aarch64/mmu.c` * | +25 -0 |  | +32 -0 | **FRF:** mapping for the standalone machine<br>**Alice68:** the Pi 4: a 2 MB DMA pool below 1 GB for the xHCI driver (hidden from AmigaOS), and the Zorro III RAM board dropped where the Pi already has RAM at $40000000 |
-| `src/aarch64/start.c` * | +188 -12 | +6 -0 | +112 -7 | **FRF:** starts the standalone machine: virtual CIAs, USB on CPU1, the ROM and ADF boot<br>**Emu68:** the `/emu68` `dcache-range-ops` property for the range opcodes (placed by hand)<br>**Alice68:** starts Alice68's work on CPU1 (USB, the network card) and the splash, and stops the splash when AmigaOS draws; reads the board (`alice68.board=se`) and runs the SE's screen on CPU2 |
+| `src/aarch64/start.c` * | +188 -12 | +6 -0 | +118 -8 | **FRF:** starts the standalone machine: virtual CIAs, USB on CPU1, the ROM and ADF boot<br>**Emu68:** the `/emu68` `dcache-range-ops` property for the range opcodes (placed by hand)<br>**Alice68:** starts Alice68's work on CPU1 (USB, the network card) and the splash, and stops the splash when AmigaOS draws; reads the board (`alice68.board=se`) and runs the SE's screen on CPU2; on the SE board maps the HDMI card's memory write-back cached (`hdmi.cache=off`: write-through) |
 | `src/aarch64/vectors.c` * | +702 -1 |  | +33 -81 | **FRF:** the virtual CIA-A and CIA-B, the standalone machine's view of the custom chips' control registers<br>**Alice68:** which chipset control words a running machine may send (the PiStorm-only ones refused); each CIA's interrupt line kept for the chipset, so a cleared PORTS request is set again while the line is held |
 | `src/boards/68040.library.h` |  | +79 -79 |  | **Emu68:** 68040.library 2.0, which uses the range opcodes (generated binary, from Emu68) |
 | `src/boards/emu68rom.c` |  |  | +78 -7 | **Alice68:** puts `alice68hdf.device` (hardfiles, SD-card folders) on Emu68's ROM board, beside Emu68's own drivers; maps the kernel's read-only status page (`src/alice/alice_status.[ch]`) into the board and names it in the 68k's device tree as `/alice68` `status`; leaves the SD drivers out when the card is the kernel's (the SE board's `alice68.log`, `src/alice/se/se_card.c`; `se.sd=amiga` keeps them) and on bench kernels with `bench.nosd` (QEMU's SD controller keeps brcm-sdhc.device waiting) |
@@ -76,8 +76,8 @@ Lines per layer (added / removed), from each commit; a file changed by AGA-PiSto
 | Files | How many | Lines | Whose | What |
 |---|---|---|---|---|
 | `include/logo/logo_alice.h` | 1 | 2454 | Alice68 | Alice68's emblem (generated by `tools/mklogo_alice.py`) |
-| `src/alice/` | 13 | 7302 | Alice68 | Alice68's network card: WiFi (SDIO host, chip bring-up, FullMAC protocol) and Gigabit Ethernet (GENET) |
-| `src/alice/se/` | 6 | 2453 | Alice68 | Alice68's SE board (`alice68.board=se`): the picture converted for the Macintosh SE's 512 x 342 screen, and the kernel's log saved on the card (`se_card.c`, MPL-2.0, from Aurora68) |
+| `src/alice/` | 14 | 7420 | Alice68 | Alice68's network card: WiFi (SDIO host, chip bring-up, FullMAC protocol) and Gigabit Ethernet (GENET) |
+| `src/alice/se/` | 7 | 2870 | Alice68 | Alice68's SE board (`alice68.board=se`): the picture converted for the Macintosh SE's 512 x 342 screen, and the kernel's log saved on the card (`se_card.c`, MPL-2.0, from Aurora68) |
 | `src/boards/alice68hdf.device.h` | 1 | 100145 | Alice68 | `alice68hdf.device`, built from `amiga/hdf/` and embedded in the ROM board (generated) |
 | `src/frf_usb/xhci/` | 7 | 2367 | Alice68 | Alice68's xHCI (VL805) driver for the Pi 4's USB-A ports, the Neptune pass-through (the USB card) and the virtual eject |
 | `src/raspi/alice_opts*` | 2 | 245 | Alice68 | Alice68's cmdline.txt options, shared by the setup screen and Alice68-Card |

@@ -47,6 +47,8 @@
 #define AH_OPT_MIRROR     1u                // hdmi.mirror: no card screen in front, HDMI shows the chipset's
                                             // picture too (otherwise it keeps the card's: two screens)
 #define AH_OPT_NOCURSOR   2u                // hdmi.cursor=off: no pointer plane, the RTG system draws it
+#define AH_OPT_CACHED     4u                // the picture memory is cached for the 68k (not hdmi.cache=off):
+                                            // core 3 writes the shown part out to memory each frame
 
 #define AH_CURSOR_MAX     64                // the pointer: up to 64 x 64, A8R8G8B8
 #define AH_OFF_REQ        0x80              // unit 0, HDMI
@@ -88,7 +90,9 @@ struct ah_hdr {
     uint32_t se_state;                      // AH_ST_* of unit 1
     uint32_t se_done_seq;                   // the last unit 1 request taken
     uint32_t log_pos;                       // characters written to the log ring since the Pi started
-    uint32_t reserved[11];
+    uint32_t clean_us;                      // AH_OPT_CACHED: microseconds the last frame's write-out took
+    uint32_t clean_max_us;                  // ... and the longest since the Pi started
+    uint32_t reserved[9];
 };
 
 // at AH_OFF_REQ, written by the 68k: seq odd while it writes, even (and new) when done

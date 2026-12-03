@@ -53,6 +53,7 @@ static uint32_t said_refused;
 static struct ah_req last_se;                           // unit 1's last whole request (core 2)
 static int se_shown;
 static uint32_t options;                                // AH_OPT_* (aliceHdmiOptions)
+int alice_hdmi_cached;                                  // start.c maps the picture memory write-back
 
 #define FORMATS (AH_FMT_MASK(AH_FMT_A8R8G8B8) | AH_FMT_MASK(AH_FMT_B8G8R8A8) | AH_FMT_MASK(AH_FMT_R5G6B5PC))
 
@@ -123,7 +124,7 @@ static int startsWith(const char *s, const char *p)
 // card on unless hdmi.card=off, and 32 MB of picture memory unless vc4.mem= says.
 void aliceHdmiOptions(const char *cmdline)
 {
-    int off = 0, vmem = 0;
+    int off = 0, vmem = 0, nocache = 0;
     for (const char *s = cmdline; s && *s; s++) {
         if (s != cmdline && s[-1] != ' ') {
             continue;
@@ -136,6 +137,8 @@ void aliceHdmiOptions(const char *cmdline)
             options |= AH_OPT_MIRROR;
         } else if (startsWith(s, "hdmi.cursor=off")) {
             options |= AH_OPT_NOCURSOR;
+        } else if (startsWith(s, "hdmi.cache=off")) {
+            nocache = 1;
         }
     }
     if (off) {
@@ -145,8 +148,21 @@ void aliceHdmiOptions(const char *cmdline)
     if (!vmem) {
         vid_memory = 32;
     }
+    // The picture memory cached for the 68k. Emu68 maps it write-through, which the Pi 3's
+    // Cortex-A53 treats as not cacheable: every read the RTG system makes of its screen (copying a
+    // window, blending, drawing a frame with XOR) then goes all the way to memory. Cached, those
+    // reads come from the caches; the HVS reads memory, not the caches, so core 3 writes the shown
+    // part out once a frame (aliceHdmiFrame). The SE's screen is read by core 2, which sees the
+    // caches. hdmi.cache=off: write-through as before.
+    if (nocache) {
+        kprintf("[SE] hdmi.cache=off: the HDMI card's memory write-through (uncached reads)\n");
+    } else {
+        options |= AH_OPT_CACHED;
+        alice_hdmi_cached = 1;
+    }
     ah_board.enabled = 1;
 }
+
 
 static int bppOf(uint32_t f)
 {
@@ -171,6 +187,31 @@ static uint32_t check(const struct ah_req *r, const volatile struct ah_hdr *h)
         return 1;                                       // only the card's own memory is ever scanned out
     }
     return 0;
+}
+
+// The shown rectangle out of the caches to memory, where the HVS reads it (AH_OPT_CACHED). By
+// address: the clean reaches the other cores' caches too (the memory is inner shareable).
+static void cleanShown(const struct ah_req *r, volatile struct ah_hdr *h)
+{
+    uint64_t t0, t1, freq;
+    uintptr_t row = r->addr;
+    uint32_t bytes = r->width * (uint32_t)bppOf(r->format);
+    __asm__ volatile("mrs %0, CNTVCT_EL0" : "=r"(t0));
+    for (uint32_t y = 0; y < r->height; y++, row += r->pitch) {
+        for (uintptr_t a = row & ~(uintptr_t)63; a < row + bytes; a += 64) {
+            __asm__ volatile("dc cvac, %0" :: "r"(a) : "memory");
+        }
+    }
+    __asm__ volatile("dsb sy" ::: "memory");
+    __asm__ volatile("mrs %0, CNTVCT_EL0" : "=r"(t1));
+    __asm__ volatile("mrs %0, CNTFRQ_EL0" : "=r"(freq));
+    if (freq) {
+        uint32_t us = (uint32_t)((t1 - t0) * 1000000u / freq);
+        h->clean_us = us;
+        if (us > h->clean_max_us) {
+            h->clean_max_us = us;
+        }
+    }
 }
 
 // Core 3, each chipset frame (aga_video_present): 1 while the card has HDMI.
@@ -238,6 +279,9 @@ int aliceHdmiFrame(void)
     v.cur_h = last.cur_h > AH_CURSOR_MAX ? AH_CURSOR_MAX : last.cur_h;
     v.cur_x = last.cur_x;
     v.cur_y = last.cur_y;
+    if (options & AH_OPT_CACHED) {
+        cleanShown(&last, h);
+    }
     int r = aga_video_card(&v);
     if (r < 0) {
         if (h->state != AH_ST_NOHVS) {

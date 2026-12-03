@@ -540,7 +540,8 @@ no mailbox call. PrismRTG finds it through `ENVARC:PrismRTG/CardDriver`
 to the front, HDMI keeps the card's screen and the SE shows the chipset's: two monitors.
 `hdmi.mirror` in `cmdline.txt` gives HDMI back to the chipset's picture instead, as on a
 one-monitor Amiga. `hdmi.cursor=off` drops the pointer plane (PrismRTG then draws the pointer
-itself). `hdmi.card=off` takes the board off the bus.
+itself). `hdmi.cache=off` maps the card's memory write-through, as before step 21.
+`hdmi.card=off` takes the board off the bus.
 
 **On the bench.** QEMU's Pi has no HVS, and its timer says VideoCore VI. Bench kernels build the
 list anyway, into nothing. The proof is the card's memory instead: dumped with QEMU's `pmemsave`,
@@ -652,3 +653,39 @@ unit 1, showed 1920 x 1080 on HDMI from the 2432-wide screen, and called FBShowP
 512 x 342 from x = 1920, with the pointer set on HDMI. The SE showed the right end of the
 Workbench. Not tried on the bench: the whole hard disk (the bench boots floppies only), and the
 SE itself.
+
+## 21. Where the SE lies, a faster screen, Macintosh windows (3 December 2026)
+
+The owner's run of PrismOS with the pointer patch (newintuition-se-pointer.patch, now in PrismOS
+0.3.3): the pointer reaches the SE and screens can be dragged between the displays. Four requests
+followed: the pointer to land at the same height in percent on the other display, as on the Mac; the
+SE's place from the Displays settings to be honoured; a window look that suits the SE's black and
+white; and window redraws on HDMI, which were very slow.
+
+**The SE's place and the pointer** are NewIntuition's (a patch for PrismOS, sent to its author).
+The spanning mode had the second display always to the right, top-aligned. It now follows the
+Displays line (right, left, above, below, or `at X Y`, touching the first display): the screen is the
+rectangle around both displays, each display shows its own part (`fs_OffsetX`/`fs_OffsetY` on both),
+and the pointer crosses the edge between them at the same proportion along it. Displays settings
+apply at the next start. With the SE above HDMI, the bench showed the SE's part at the start of the
+screen and HDMI's 342 rows further down.
+
+`videocoreiv.buffer`'s guess for callers that give no offset (the SE beside HDMI's part) is made
+only when `fs_Screen` is NULL as well: NewIntuition and PrismRTG set it with the offsets, and with the
+SE above HDMI the SE's offset is 0,0.
+
+**Macintosh windows on the SE.** `framebuffer.h` gains `FBCAP_MONO` (bit 17): a display that shows
+black and white only. The SE's unit says it. NewIntuition draws windows that are mostly on such a
+display as a Macintosh does (a striped title bar, square close and zoom boxes, the grow box, hollow
+scroll arrows), in black and white, and switches when a window is dragged across.
+
+**The slow redraws.** Emu68 maps the card's memory write-through. The Pi 3's Cortex-A53 treats
+write-through memory as not cacheable, so every read the RTG system makes of its screen (copying a
+window, blending, an XOR frame) went to memory, one bus transaction at a time. The memory is now
+mapped write-back cached for the 68k, and core 3 cleans the part HDMI shows out of the caches once
+a chipset frame (`dc cvac` by address, which reaches every core's cache), before the HVS reads
+it. Core 2 reads the SE's part through the same mapping and sees the caches. `hdmi.cache=off` in
+cmdline.txt goes back to write-through. The board reports how long the clean takes
+(`clean_us`, `clean_max_us`); `C:HDMILog` prints it, and `HDMILog SPEED` measures the 68k reading
+and writing the card's memory next to other memory, for comparing the two settings. QEMU models no
+caches, so only the SE can show the speed and the clean's cost.

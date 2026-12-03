@@ -64,7 +64,7 @@ WHY = {   # files changed since the import: (layer, what and why)
                           ('alice', 'the Pi 4: a 2 MB DMA pool below 1 GB for the xHCI driver (hidden from AmigaOS), and the Zorro III RAM board dropped where the Pi already has RAM at $40000000')],
     'src/aarch64/start.c': [('frf', 'starts the standalone machine: virtual CIAs, USB on CPU1, the ROM and ADF boot'),
                             ('emu68', 'the `/emu68` `dcache-range-ops` property for the range opcodes (placed by hand)'),
-                            ('alice', 'starts Alice68\'s work on CPU1 (USB, the network card) and the splash, and stops the splash when AmigaOS draws; reads the board (`alice68.board=se`) and runs the SE\'s screen on CPU2')],
+                            ('alice', 'starts Alice68\'s work on CPU1 (USB, the network card) and the splash, and stops the splash when AmigaOS draws; reads the board (`alice68.board=se`) and runs the SE\'s screen on CPU2; on the SE board maps the HDMI card\'s memory write-back cached (`hdmi.cache=off`: write-through)')],
     'src/aarch64/vectors.c': [('frf', 'the virtual CIA-A and CIA-B, the standalone machine\'s view of the custom chips\' control registers'),
                               ('alice', 'which chipset control words a running machine may send (the PiStorm-only ones refused); each CIA\'s interrupt line kept for the chipset, so a cleared PORTS request is set again while the line is held')],
     'src/boards/68040.library.h': [('emu68', '68040.library 2.0, which uses the range opcodes (generated binary, from Emu68)')],
