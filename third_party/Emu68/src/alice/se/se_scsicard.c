@@ -84,6 +84,7 @@ static void boardMap(struct ExpansionBoard *board)
     __asm__ volatile("dsb ish; isb" ::: "memory");
     h->version = AS_VERSION;
 #ifdef ALICE68_BENCH
+    (void)bus;
     h->bus = AS_BUS_NONE;
 #else
     h->bus = scsi_off ? AS_BUS_OFF : bus;
