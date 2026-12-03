@@ -376,9 +376,11 @@ ULONG fb_show(struct VCBase *b, struct FBDevice *d, ULONG d0, ULONG d1, struct F
 }
 
 /* FBShowPlanes: PrismRTG shows its extra displays this way, one plane, the base. Only the base is
-   shown (no FBCAP_PLANES). On the SE (unit 1), a surface wider than the SE that is the screen HDMI
-   shows is a screen spanning both: the SE shows the part beside HDMI's (to the right of it, or to
-   the left when HDMI shows a part further right). */
+   shown (no FBCAP_PLANES). NewIntuition and PrismRTG say which part of a spanning screen the SE
+   shows (fs_OffsetX/Y, with fs_Screen set). For a caller that gives no offset and no screen, a
+   surface wider than the SE that is the screen HDMI shows is taken as a screen spanning both: the
+   SE shows the part beside HDMI's (to the right of it, or to the left when HDMI shows a part
+   further right). Not with fs_Screen set: there an offset of 0,0 is meant (the SE above HDMI). */
 struct FBPlane {
     struct FBSurface *fp_Surface;
     WORD  fp_X, fp_Y;
@@ -404,7 +406,8 @@ ULONG fb_showplanes(struct VCBase *b, struct FBDevice *d, ULONG count, ULONG d1,
     ULONG px = pl[0].fp_X < 0 ? (ULONG)-pl[0].fp_X : 0;
     ULONG py = pl[0].fp_Y < 0 ? (ULONG)-pl[0].fp_Y : 0;
     struct VCUnit *hd = &b->u[0];
-    if (u->idx == 1 && !px && !s->fs_OffsetX && hd->opened && hd->req.on && s->fs_Width > u->dev.fd_NativeWidth) {
+    if (u->idx == 1 && !px && !s->fs_OffsetX && !s->fs_OffsetY && !s->fs_Screen &&
+        hd->opened && hd->req.on && s->fs_Width > u->dev.fd_NativeWidth) {
         ULONG bpp = s->fs_Format == AH_FMT_R5G6B5PC ? 2 : 4;
         ULONG base = (ULONG)s->fs_Memory;
         ULONG hx = hd->req.addr >= base ? ((hd->req.addr - base) % s->fs_BytesPerRow) / bpp : 0;
