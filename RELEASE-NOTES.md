@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- **Kernel on Emu68 26.0 (test branch `emu68-26`, not yet in `next`).** Emu68 26.0
+  (`3428f78`) under AGA-PiStorm 1.120's chipset layer, with FRF's and Alice68's changes
+  carried over. 26.0 brings Emu68's new interpreter and trace modes, chained jumps between
+  translated blocks, a reworked MMU mapping, options from the device tree, and the
+  data-cache range opcodes Alice68 already had. Emu68's own options now come only from
+  `config.txt` overlays (`dtoverlay=...`), no longer from `cmdline.txt`; Alice68's own
+  options (`aga.*`, `hdf.*`, `wifi.*`, `bt.*` and the rest) are read as before. Both kernels
+  build, and every PC and 68k-emulator test passes. Nothing of it has run on a Pi yet.
+  AGA-PiStorm (now AGA-Storm) 1.128 is not taken in yet: its download is needed.
 - **Kernel: the compiler no longer borrows the 68k's registers.** Emu68 keeps part of the
   68k's state in the ARM vector registers v19-v26 and tells the compiler to leave them alone,
   but GCC 14 and later (Alice68 builds with 15.2) have a new register allocation pass that

@@ -57,9 +57,19 @@ Later Emu68 changes are taken on the `upstream` branch and merged into `next`:
   Its `start.c` hunk was placed by hand. `1_1_wip`'s follow-ups `9827e5b` (a refactor)
   and `06d88f7` (the same opcodes for the interpreter, which this tree does not have)
   are not needed here.
+- **Emu68 26.0** (`3428f78`, tag `v26.0`): taken in whole on the `upstream` branch
+  (`5591bf1`) by a three-way merge with Emu68 `0ba3a89` as the base, AGA-PiStorm 1.120's
+  changes as one side and 26.0 (without its `firmware/` folder: Pi 5 device trees and
+  PiStorm bitstreams, not used here) as the other. AGA-PiStorm's hooks were put back by
+  hand where 26.0 moved the code (`ExecutionLoop.c`'s `ProcessIRQ`, the `INTF.AGA` field in
+  `include/emu68/m68k/state.h`, AGA's `aga.*` options read in a function of their own in
+  `start.c`, since 26.0 takes its own options from the device tree). The range opcodes above
+  are in 26.0. Submodules as 26.0 records them: capstone `b2bf632` (now
+  capstone-engine/capstone), libdeflate `bd925ae`, tiny-stl `6772983`. Merged into the
+  `emu68-26` branch; FRF's and Alice68's `start.c` changes were reapplied by hand there.
 
 `git log -p` from commit 2 onwards shows every change made to the upstream
 files. `third_party/Emu68/AGA-PISTORM-SOURCE.txt` is AGA-PiStorm's own note.
 
 `docs/EMU68-CHANGES.md` (made by `tools/emu68-changes.py`) lists every Emu68 file that differs
-from upstream `0ba3a89`, layer by layer, with the reason for each.
+from upstream (Emu68 26.0 on the `emu68-26` branch), layer by layer, with the reason for each.
