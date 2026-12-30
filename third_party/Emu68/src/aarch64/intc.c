@@ -12,9 +12,9 @@
 
 /* GIC-400 (GIC-v2) controller used in Pi4 and CM4 */
 
-uintptr_t gic_base;
-uintptr_t gic_base_cpu;
-uintptr_t local_intc_base;
+static uintptr_t gic_base;
+static uintptr_t gic_base_cpu;
+static uintptr_t local_intc_base;
 
 /* Distributor registers */
 
@@ -260,6 +260,14 @@ void intc_global_init()
             }
         }
 
+#ifdef BCM2712
+        if (gic_virt_base[0] >= 0x1000000000ULL) {
+            gic_virt_base[0] += 0xffffff9000000000ULL;
+        }
+        if (gic_virt_base[1] >= 0x1000000000ULL) {
+            gic_virt_base[1] += 0xffffff9000000000ULL;
+        }
+#endif
         gic_base = gic_virt_base[0];
         gic_base_cpu = gic_virt_base[1];
 
@@ -337,12 +345,17 @@ void intc_global_init()
             }
         }
 
+#ifdef BCM2712
+        if (local_intc_base >= 0x1000000000ULL) {
+            local_intc_base += 0xffffff9000000000ULL;
+        }
+#endif
         kprintf("[BOOT] Found Legacy INTC @ %p\n", local_intc_base);
     }
 
     if (gic_base) {
         gic_local_init();
-    } else {
+    } else if (local_intc_base) {
         legacy_local_init();
     }
 }

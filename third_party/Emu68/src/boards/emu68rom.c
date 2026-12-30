@@ -15,6 +15,7 @@
 #include <tlsf.h>
 #include <devicetree.h>
 #include <DuffCopy.h>
+#include "globals.h"
 
 __attribute__((aligned(4096)))
 #include "./emu68rom.h"
@@ -27,6 +28,8 @@ __attribute__((aligned(4096)))
 #include "./powerpc.library.h"
 #include "./gic400.library.h"
 #include "./alice68hdf.device.h"     /* Alice68: hardfiles on the SD card (amiga/hdf) */
+#include "./arm-intc.library.h"
+#include "./cma.resource.h"
 
 static struct { 
     void *rom_base;
@@ -42,6 +45,8 @@ static struct {
     { powerpc_library, sizeof(powerpc_library), 0 },
     { gic400_library, sizeof(gic400_library), 0 },
     { alice68hdf_device, sizeof(alice68hdf_device), 0 },
+    { arm_intc_library, sizeof(arm_intc_library), 0 },
+    { cma_resource, sizeof(cma_resource), 0 },
     { NULL, 0, 0 }
 };
 
@@ -174,6 +179,10 @@ static void build_fdt()
 
     fdt.totalsize += strings_len + data_len * sizeof(uint32_t);
 
+    if (fdt_base) {
+        tlsf_free(tlsf, fdt_base);
+        fdt_base = NULL;
+    }
     fdt_base = tlsf_malloc_aligned(tlsf, (fdt.totalsize + 4095) & ~4095, 4096);
     *fdt_base = fdt;
     fdt_base->off_mem_rsvmap = sizeof(struct fdt_header);
@@ -204,11 +213,12 @@ static void build_fdt()
    "status", before that tree is built. */
 extern void *alice_status_page(void) __attribute__((weak));
 #define ALICE68_STATUS_BOARD_OFF 0x00700000u    /* alice_status.h: past the modules, in the board's 8 MB */
+static void *saved_rom_modules = NULL;
+static uint32_t saved_rom_alloc_len = 0;
 
 static void map(struct ExpansionBoard *board)
 {
     uint32_t total_length = 0;
-    extern int ppc_enable;
     void *rom_modules = 0;
     void *virt_base = (void*)((uintptr_t)board->map_base + 0x1000);
     void *status = alice_status_page ? alice_status_page() : NULL;
@@ -218,7 +228,7 @@ static void map(struct ExpansionBoard *board)
         /* room for it past the modules and the tree (a tree of 1 MB would be ten times today's) */
         uint32_t need = 0x1000 + 0x100000;
         for (int i=0; roms[i].rom_base; i++)
-            if (ppc_enable || roms[i].rom_base != powerpc_library)
+            if (globals.ppc_enable || roms[i].rom_base != powerpc_library)
                 need += GetHunkFileSize(roms[i].rom_base);
         if (need > ALICE68_STATUS_BOARD_OFF)
         {
@@ -249,7 +259,7 @@ static void map(struct ExpansionBoard *board)
 
     for (int i=0; roms[i].rom_base; i++)
     {
-        if (!ppc_enable && roms[i].rom_base == powerpc_library)
+        if (!globals.ppc_enable && roms[i].rom_base == powerpc_library)
             continue;
 
         roms[i].load_size = GetHunkFileSize(roms[i].rom_base);
@@ -261,7 +271,17 @@ static void map(struct ExpansionBoard *board)
 
     total_length = (total_length + 4095) & ~4095;
 
-    rom_modules = tlsf_malloc_aligned(tlsf, total_length, 4096);
+    if (saved_rom_modules && saved_rom_alloc_len >= total_length) {
+        rom_modules = saved_rom_modules;
+        memset(rom_modules, 0, total_length);
+    } else {
+        if (saved_rom_modules) {
+            tlsf_free(tlsf, saved_rom_modules);
+        }
+        saved_rom_modules = tlsf_malloc_aligned(tlsf, total_length, 4096);
+        saved_rom_alloc_len = total_length;
+        rom_modules = saved_rom_modules;
+    }
 
     mmu_map(mmu_virt2phys((uintptr_t)rom_modules), board->map_base + 0x1000, total_length, MMU_ACCESS | MMU_ISHARE | MMU_ALLOW_EL0 | MMU_READ_ONLY | MMU_ATTR_CACHED, 0);
 
@@ -270,10 +290,14 @@ static void map(struct ExpansionBoard *board)
         mmu_map(mmu_virt2phys((uintptr_t)status), board->map_base + ALICE68_STATUS_BOARD_OFF, 4096, MMU_ACCESS | MMU_ISHARE | MMU_ALLOW_EL0 | MMU_READ_ONLY | MMU_ATTR_CACHED, 0);
         kprintf("[BOARD] Alice68 status page at %08x\n", board->map_base + ALICE68_STATUS_BOARD_OFF);
     }
+    /* Put total length into ROM so that the scanner know when to stop */
+    *((uint32_t *)rom_modules) = total_length;
+    rom_modules = (void*)((uintptr_t)rom_modules + 4);
+    virt_base = (void*)((uintptr_t)virt_base + 4);
 
     for (int i=0; roms[i].rom_base; i++)
     {
-        if (!ppc_enable && roms[i].rom_base == powerpc_library)
+        if (!globals.ppc_enable && roms[i].rom_base == powerpc_library)
             continue;
 
         LoadHunkFile(roms[i].rom_base, rom_modules, virt_base);
@@ -299,6 +323,9 @@ static void map(struct ExpansionBoard *board)
             virt_base = (void*)((uintptr_t)virt_base + size);
         }
     }
+
+    clear_entire_dcache();
+    __asm__ volatile("ic ialluis; dsb sy; isb" ::: "memory");
 }
 
 static struct ExpansionBoard board = {

@@ -1,5 +1,6 @@
 /*
     Copyright © 2019 Michal Schulz <michal.schulz@gmx.de>
+    Copyright © Emu68 contributors, see AUTHORS
     https://github.com/michalsc
 
     This Source Code Form is subject to the terms of the
@@ -24,6 +25,8 @@
 #include "EmuFeatures.h"
 #include "RegisterAllocator.h"
 #include "version.h"
+#include "globals.h"
+#include "address_space.h"
 #include "logo/logo_emu68.h"
 #include "logo/logo_ppc.h"
 #include "logo/logo_pistorm.h"
@@ -40,11 +43,10 @@
 #include "ps_protocol.h"
 #endif
 
+bool first_map;
 void _start();
 void _boot();
 void move_kernel(intptr_t from, intptr_t to);
-extern uint64_t mmu_user_L1[512];
-extern uint64_t mmu_user_L2[4*512];
 
 void M68K_StartEmu(void *addr);
 
@@ -62,13 +64,173 @@ extern uint32_t firmware_size;
 uint32_t text_x = 0;
 uint32_t text_y = 0;
 const int modulo = 192;
-int purple = 0;
-int black = 0;
+enum LogoTheme theme = GRAY;
+
+uint16_t map_color(uint8_t gray)
+{
+    if (theme == CLAY) {
+        gray = 240 - gray;
+        int r=-385,g=-171,b=-71;
+        r += (gray * 902) >> 8;
+        g += (gray * 434) >> 8;
+        b += (gray * 211) >> 8;
+
+        if (r < 0) r = 0;
+        if (g < 0) g = 0;
+        if (b < 0) b = 0;
+        if (r > 255) r = 255;
+        if (g > 255) g = 255;
+        if (b > 255) b = 255;
+        return (b >> 3) | ((g >> 2) << 5) | ((r >> 3) << 11);
+    } else if (theme == REGAL) {
+        gray = 240 - gray;
+        int r=-456,g=-271,b=69;
+        r += (gray * 1030) >> 8;
+        g += (gray * 668) >> 8;
+        b += (gray * 11) >> 8;
+        if (r<0) {r=0;} if (g<0) {g=0;} if (b<0) {b=0;}
+        if (r>255) {r=255;} if (g>255) {g=255;} if (b>255) {b=255;}
+        return (b >> 3) | ((g >> 2) << 5) | ((r >> 3) << 11);
+    } else if (theme == REEF) {
+        gray = 240 - gray;
+        int r=-540,g=-97,b=-18;
+        r += (gray * 1191) >> 8;
+        g += (gray * 334) >> 8;
+        b += (gray * 167) >> 8;
+        if (r<0) {r=0;} if (g<0) {g=0;} if (b<0) {b=0;}
+        if (r>255) {r=255;} if (g>255) {g=255;} if (b>255) {b=255;}
+        return (b >> 3) | ((g >> 2) << 5) | ((r >> 3) << 11);
+    } else if (theme == ORCHID) {
+        gray = 240 - gray;
+        int r=-229,g=-473,b=-302;
+        r += (gray * 584) >> 8;
+        g += (gray * 1069) >> 8;
+        b += (gray * 768) >> 8;
+        if (r<0) {r=0;} if (g<0) {g=0;} if (b<0) {b=0;}
+        if (r>255) {r=255;} if (g>255) {g=255;} if (b>255) {b=255;}
+        return (b >> 3) | ((g >> 2) << 5) | ((r >> 3) << 11);
+    } else if (theme == DUNE) {
+        gray = 240 - gray;
+        int r=-426,g=-315,b=-173;
+        r += (gray * 1007) >> 8;
+        g += (gray * 796) >> 8;
+        b += (gray * 518) >> 8;
+        if (r<0) { r=0; } if (g<0) { g=0; } if (b<0) { b=0; }
+        if (r>255) { r=255; } if (g>255) { g=255; } if (b>255) { b=255; }
+        return (b >> 3) | ((g >> 2) << 5) | ((r >> 3) << 11);
+    } else if (theme == EMBER) {
+        gray = 240 - gray;
+        int r=-432,g=-239,b=-239;
+        r += (gray * 996) >> 8;
+        g += (gray * 584) >> 8;
+        b += (gray * 584) >> 8;
+        if (r<0) { r=0; } if (g<0) { g=0; } if (b<0) { b=0; }
+        if (r>255) { r=255; } if (g>255) { g=255; } if (b>255) { b=255; }
+        return (b >> 3) | ((g >> 2) << 5) | ((r >> 3) << 11);
+    } else if (theme == MOSS) {
+        gray = 240 - gray;
+        int r=806,g=684,b=708;
+        r += (gray * -1197) / 256;
+        g += (gray * -941) / 256;
+        b += (gray * -1002) / 256;
+
+        if (r < 0) r = 0;
+        if (g < 0) g = 0;
+        if (b < 0) b = 0;
+        if (r > 255) r = 255;
+        if (g > 255) g = 255;
+        if (b > 255) b = 255;
+        return (b >> 3) | ((g >> 2) << 5) | ((r >> 3) << 11);
+    } else if (theme == BONE) { 
+        gray = 240 - gray;
+        int r=-510,g=-492,b=-439;
+        r += (gray * 1152) >> 8;
+        g += (gray * 1113) >> 8;
+        b += (gray * 1007) >> 8;
+
+        if (r < 0) r = 0;
+        if (g < 0) g = 0;
+        if (b < 0) b = 0;
+        if (r > 255) r = 255;
+        if (g > 255) g = 255;
+        if (b > 255) b = 255;
+        return (b >> 3) | ((g >> 2) << 5) | ((r >> 3) << 11);
+    } else if (theme == PURPLE) {
+        gray = 240 - gray;
+        int r=-330,g=-343,b=-91;
+        r += (gray * 848) >> 8;
+        g += (gray * 768) >> 8;
+        b += (gray * 341) >> 8;
+
+        if (r < 0) r = 0;
+        if (g < 0) g = 0;
+        if (b < 0) b = 0;
+        if (r > 255) r = 255;
+        if (g > 255) g = 255;
+        if (b > 255) b = 255;
+        return (b >> 3) | ((g >> 2) << 5) | ((r >> 3) << 11);
+    } else if (theme == WB13) {
+        gray = 240 - gray;
+        int r=-665,g=-48,b=613;
+        r += (gray * 1419) >> 8;
+        g += (gray * 284) >> 8;
+        b += (gray * -946) / 256;
+
+        if (r < 0) r = 0;
+        if (g < 0) g = 0;
+        if (b < 0) b = 0;
+        if (r > 255) r = 255;
+        if (g > 255) g = 255;
+        if (b > 255) b = 255;
+        return (b >> 3) | ((g >> 2) << 5) | ((r >> 3) << 11);
+    } else if (theme == WB20i) {
+        gray = 240 - gray;
+        int r=-75,g=47,b=232;
+        r += (gray * 378) >> 8;
+        g += (gray * 189) >> 8;
+        b += (gray * -95) / 256;
+
+        if (r < 0) r = 0;
+        if (g < 0) g = 0;
+        if (b < 0) b = 0;
+        if (r > 255) r = 255;
+        if (g > 255) g = 255;
+        if (b > 255) b = 255;
+        return (b >> 3) | ((g >> 2) << 5) | ((r >> 3) << 11);
+    } else if (theme == WB20) {
+        gray = 240 - gray;
+        int r=347,g=259,b=126;
+        r += (gray * -378) / 256;
+        g += (gray * -189) / 256;
+        b += (gray * 95) >> 8;
+
+        if (r < 0) r = 0;
+        if (g < 0) g = 0;
+        if (b < 0) b = 0;
+        if (r > 255) r = 255;
+        if (g > 255) g = 255;
+        if (b > 255) b = 255;
+        return (b >> 3) | ((g >> 2) << 5) | ((r >> 3) << 11);
+    } else if (theme == BLACK) {
+        int g = ((120 - (int)gray) * 5) / 4;
+        if (g < 0)
+            g = 0;
+        if (g > 255)
+            g = 255;
+        return (g >> 3) | ((g >> 2) << 5) | ((g >> 3) << 11);
+    } else {
+        return (gray >> 3) | ((gray >> 2) << 5) | ((gray >> 3) << 11);
+    }
+}
 
 void put_char(uint8_t c)
 {
     if (framebuffer && pitch)
     {
+        /* Glyph cell: rows text_y*16+5 .. +15, pixels 4+text_x*8 .. +7. Drop anything outside the framebuffer. */
+        if (c >= 32 && ((text_y * 16 + 5 + 16) > fb_height || (4 + text_x * 8 + 8) > fb_width))
+            return;
+
         uint16_t *pos_in_image = (uint16_t*)((uintptr_t)framebuffer + (text_y * 16 + 5)* pitch);
         pos_in_image += 4 + text_x * 8;
 
@@ -82,6 +244,7 @@ void put_char(uint8_t c)
 
             for (int y = 0; y < 16; y++) {
                 const uint8_t byte = *data;
+                const uint16_t color = LE16(map_color(40));
 
                 for (int x=0; x < 8; x++) {
                     if (byte & (0x80 >> x)) {
@@ -89,16 +252,9 @@ void put_char(uint8_t c)
                         /* logo=black's grey: AGA-PISTORM's splash is always
                            on black (below), so black text would vanish */
                         pos_in_image[x] = LE16(0x630c);
+                        (void)color;
 #else
-                        if (purple) {
-                            pos_in_image[x] = LE16(0xed51);
-                        }
-                        else if (black) {
-                            pos_in_image[x] = LE16(0x630c);
-                        }
-                        else {
-                            pos_in_image[x] = 0;
-                        }
+                        pos_in_image[x] = color;
 #endif
                     }
                 }
@@ -115,7 +271,36 @@ void put_char(uint8_t c)
 static void __putc(void *data, char c)
 {
     (void)data;
-    put_char(c);
+    if (c != 0) {
+        put_char(c);
+    }
+}
+
+static void puts(const char *c)
+{
+    if (c)
+    {
+        while (*c)
+        {
+            __putc(NULL, *c++);
+        }
+    }
+}
+
+/* Height of an RLE logo, read from its header: width and height are 7-bit varints (bit 7 = more), as in rle_decode() */
+static uint32_t rle_logo_height(const uint8_t *logo_rle)
+{
+    uint32_t h = 0;
+
+    while (*logo_rle++ & 0x80);
+
+    while (1) {
+        h = (h << 7) | (*logo_rle & 0x7f);
+        if ((*logo_rle++ & 0x80) == 0)
+            break;
+    }
+
+    return h;
 }
 
 struct EmuLogo *rle_decode(uint8_t *logo_rle, uint32_t length)
@@ -171,6 +356,7 @@ struct EmuLogo *rle_decode(uint8_t *logo_rle, uint32_t length)
     return logo;
 }
 
+
 void draw_logo(struct EmuLogo *logo, uint32_t start_x, uint32_t start_y)
 {
     uint32_t pix_cnt = logo->el_Width * logo->el_Height;
@@ -181,38 +367,7 @@ void draw_logo(struct EmuLogo *logo, uint32_t start_x, uint32_t start_y)
 
     while(pix_cnt > 0) {
         uint8_t gray = *data++;
-        uint16_t color;
-
-        if (purple)
-        {
-            gray = 240 - gray;
-            int r=-330,g=-343,b=-91;
-            r += (gray * 848) >> 8;
-            g += (gray * 768) >> 8;
-            b += (gray * 341) >> 8;
-
-            if (r < 0) r = 0;
-            if (g < 0) g = 0;
-            if (b < 0) b = 0;
-            if (r > 255) r = 255;
-            if (g > 255) g = 255;
-            if (b > 255) b = 255;
-            color = (b >> 3) | ((g >> 2) << 5) | ((r >> 3) << 11);
-        }
-        else if (black)
-        {
-            int g = ((120 - (int)gray) * 5) / 4;
-            if (g < 0)
-                g = 0;
-            if (g > 255)
-                g = 255;
-
-            color = (g >> 3) | ((g >> 2) << 5) | ((g >> 3) << 11);
-        }
-        else
-        {
-            color = (gray >> 3) | ((gray >> 2) << 5) | ((gray >> 3) << 11);
-        }
+        uint16_t color = map_color(gray);
 
         pix_cnt--;
         buff[x++] = LE16(color);
@@ -1347,22 +1502,13 @@ void display_logo()
     uint32_t start_x, start_y;
     of_node_t *e = NULL;
 
-    e = dt_find_node("/chosen");
+    e = dt_find_node("/emu68");
     if (e)
     {
-        of_property_t * prop = dt_find_property(e, "bootargs");
+        of_property_t * prop = dt_find_property(e, "logo-color");
         if (prop)
         {
-            const char *tok;
-            if ((tok = find_token(prop->op_value, "logo=")))
-            {
-                tok += 5;
-
-                if (strncmp(tok, "purple", 6) == 0)
-                    purple = 1;
-                else if (strncmp(tok, "black", 5) == 0)
-                    black = 1;
-            }
+            theme = (enum LogoTheme)*(uint32_t*)prop->op_value;
         }
     }
 
@@ -1411,33 +1557,7 @@ void display_logo()
     /* First clear the screen. Use color in top left corner of RLE image for that */
     {
         uint8_t gray = data[0];
-        uint16_t color;
-
-        if (purple)
-        {
-            gray = 240 - gray;
-            int r=-330,g=-343,b=-91;
-            r += (gray * 848) >> 8;
-            g += (gray * 768) >> 8;
-            b += (gray * 341) >> 8;
-
-            if (r < 0) r = 0;
-            if (g < 0) g = 0;
-            if (b < 0) b = 0;
-            if (r > 255) r = 255;
-            if (g > 255) g = 255;
-            if (b > 255) b = 255;
-            color = (b >> 3) | ((g >> 2) << 5) | ((r >> 3) << 11);
-        }
-        else if (black)
-        {
-            gray = 0;
-            color = (gray >> 3) | ((gray >> 2) << 5) | ((gray >> 3) << 11);
-        }
-        else
-        {
-            color = (gray >> 3) | ((gray >> 2) << 5) | ((gray >> 3) << 11);
-        }
+        uint16_t color = map_color(gray);
 #ifdef AGA_PISTORM
         /* Black round the AGA-PISTORM splash, whatever logo= says: the picture
            has its own colours, and CaffeineOS's logo=purple framed it in
@@ -1486,7 +1606,7 @@ void display_logo()
 #else
     draw_logo(emu68logo, start_x, start_y);
 
-    if (dt_find_property(dt_find_node("/emu68"), "ppc-enable"))
+    if (dt_find_property(dt_find_node("/emu68"), "enable-ppc"))
     {
         struct EmuLogo *ppclogo = rle_decode(logo_ppc, logo_ppc_len);
         draw_logo(ppclogo, start_x + emu68logo->el_Width, start_y + 49);
@@ -1505,10 +1625,10 @@ void display_logo()
     switch(pistorm_model)
     {
         case PISTORM_MODEL_16:
-            kprintf_pc(__putc, NULL, "PiStorm16, ");
+            puts("PiStorm16, ");
             break;
         case PISTORM_MODEL_32:
-            kprintf_pc(__putc, NULL, "PiStorm32lite, ");
+            puts("PiStorm32lite, ");
             break;
     }
 #elif defined(PISTORM_CLASSIC)
@@ -1532,16 +1652,29 @@ extern unsigned char pistorm_get_model();
     #endif
 }
 
+#if 0
 uintptr_t top_of_ram;
+#endif
 
 #ifdef PISTORM_ANY_MODEL
 #include "ps_protocol.h"
-
-extern int block_c0;
 #endif
 
+// Combine consecutive device tree cells into a single 64-bit value
+static uint64_t read_cells(const uint32_t *cells, int count)
+{
+    uint64_t value = 0;
+
+    while (count-- > 0)
+    {
+        value = (value << 32) | BE32(*cells++);
+    }
+
+    return value;
+}
+
 // Helper function to map peripheral ranges
-void map_peripheral_ranges(char *node_name, uint32_t *start_map)
+void map_peripheral_ranges(char *node_name)
 {
     int is_scb = strcmp(node_name, "/scb") == 0;
 
@@ -1560,55 +1693,77 @@ void map_peripheral_ranges(char *node_name, uint32_t *start_map)
     int addr_bus_len = dt_get_property_value_u32(e, "#address-cells", 1, TRUE);
     int size_bus_len = dt_get_property_value_u32(e, "#size-cells", 1, TRUE);
 
-    int pos_abus = addr_bus_len - 1;
-    int pos_acpu = pos_abus + addr_cpu_len;
-    int pos_sbus = pos_acpu + size_bus_len;
+    const int entry_len = addr_bus_len + addr_cpu_len + size_bus_len;
 
-    while (len > 0)
+    for (; len > 0; len -= sizeof(uint32_t) * entry_len, ranges += entry_len)
     {
-        uint32_t addr_bus, addr_cpu;
-        uint32_t addr_len;
-
-        addr_bus = BE32(ranges[pos_abus]);
-        addr_cpu = BE32(ranges[pos_acpu]);
-        addr_len = BE32(ranges[pos_sbus]);
+        uint32_t *cpu_cells = ranges + addr_bus_len;
+        const uint64_t addr_bus = read_cells(ranges, addr_bus_len);
+        const uint64_t addr_cpu = read_cells(cpu_cells, addr_cpu_len);
+        const uint64_t addr_len = read_cells(cpu_cells + addr_cpu_len, size_bus_len);
+        uintptr_t virt = AS_INVALID;
 
         /* Ignore large identity mappings in /scb branch */
-        if(is_scb && addr_bus == addr_cpu)
+        if (is_scb && addr_bus == addr_cpu)
         {
-            len -= sizeof(int32_t) * (addr_bus_len + addr_cpu_len + size_bus_len);
-            ranges += addr_bus_len + addr_cpu_len + size_bus_len;
             continue;
         }
 
-        mmu_map(addr_cpu, *start_map << 21, addr_len,
+        /* The allocator takes 32-bit sizes, reject anything exceeding its window */
+        if (addr_len <= AS_SIZE)
+        {
+            if (first_map) {
+                virt = addressSpaceAllocFixed(0xf2000000, addr_len, e->on_name);
+                first_map = false;
+            } else {
+                virt = addressSpaceAlloc(addr_len, e->on_name);
+            }
+        }
+
+        if (virt == AS_INVALID)
+        {
+            kprintf("[BOOT] FATAL: No address space for %s range, cpu: %08x%08x, len: %08x%08x\n", e->on_name,
+                    (uint32_t)(addr_cpu >> 32), (uint32_t)addr_cpu, (uint32_t)(addr_len >> 32), (uint32_t)addr_len);
+            continue;
+        }
+
+        mmu_map(addr_cpu, virt, addr_len,
                 MMU_ACCESS | MMU_ALLOW_EL0 | MMU_ATTR_DEVICE, 0);
 
-        kprintf("bus: %08x, cpu: %08x, len: %08x\n", addr_bus, addr_cpu, addr_len);
+        kprintf("bus: %08x%08x, cpu: %08x%08x, virt: %08x, len: %08x\n",
+                (uint32_t)(addr_bus >> 32), (uint32_t)addr_bus, (uint32_t)(addr_cpu >> 32), (uint32_t)addr_cpu,
+                (uint32_t)virt, (uint32_t)addr_len);
 
-        ranges[pos_acpu] = BE32(*start_map << 21);
+        /* Store the new CPU address. It is always 32-bit, so clear all upper cells */
+        for (int i = 0; i < addr_cpu_len - 1; i++)
+        {
+            cpu_cells[i] = 0;
+        }
+        cpu_cells[addr_cpu_len - 1] = BE32((uint32_t)virt);
 
+        #if 0
         if (addr_bus == 0x40000000) {
             extern uintptr_t local_intc_base;
             local_intc_base = *start_map << 21;
         }
-
-        // Round up length to nearest 2 MiB and calculate addend for next mapping
-        uint32_t addend = (addr_len + (1 << 21) - 1) >> 21;
-        
-        *start_map += addend;
-
-        len -= sizeof(int32_t) * (addr_bus_len + addr_cpu_len + size_bus_len);
-        ranges += addr_bus_len + addr_cpu_len + size_bus_len;
+        #endif
     }
 }
 
 /* Helper to clamp and map PCIe MMIO window and publish DT properties */
-static void map_pcie_mmio_window(uint32_t *start_map)
+static void map_pcie_mmio_window()
 {
     /* Resolve PCIe node via alias pcie0 */
     of_node_t *pcie = NULL;
     of_node_t *aliases = dt_find_node("/aliases");
+    of_node_t *emu68 = dt_find_node("/emu68");
+    uintptr_t pcie_window_size = 0x04000000;
+
+    /* The window size is clamped to 64MB or whatever user specified to Emu68 */
+    if (emu68) {
+        pcie_window_size = dt_get_property_value_u32(emu68, "pcie-window-size", 0x04000000u, 0);
+    }
+
     if (aliases)
     {
         of_property_t *ap = dt_find_property(aliases, "pcie0");
@@ -1649,6 +1804,8 @@ static void map_pcie_mmio_window(uint32_t *start_map)
         if (is_mem32 && !is_prefetch)
         {
             uint64_t phys;
+            uintptr_t virt;
+
             if (addr_cpu_len >= 2)
             {
                 phys = BE32(ranges[addr_bus_len + addr_cpu_len - 2]);
@@ -1660,29 +1817,23 @@ static void map_pcie_mmio_window(uint32_t *start_map)
                 break;
             }
 
-            /* Clamp size to 64 MiB */
-            const uint32_t map_size = 0x04000000u;
             if (size_bus_len >= 2) {
                 ranges[addr_bus_len + addr_cpu_len + size_bus_len - 2] = 0;
             }
-            ranges[addr_bus_len + addr_cpu_len + size_bus_len - 1] = BE32(map_size);
+            ranges[addr_bus_len + addr_cpu_len + size_bus_len - 1] = BE32(pcie_window_size);
 
-            /* Map into low virtual 0xF2xxxxxx area - it must fit below 0xff00xxxx which is Zorro3 config space */
-            if (*start_map + (map_size >> 21) >= 0xff0 / 2)
+            virt = addressSpaceAlloc(pcie_window_size, pcie->on_name);
+            if (virt == 0)
             {
                 kprintf("[PCIE] FATAL: Out of low-virt address space for PCIe MMIO!\n");
                 break;
             }
 
-            uintptr_t virt = (uintptr_t)(*start_map << 21);
-            *start_map += map_size >> 21;
-            kprintf("[PCIE] Next low-virt addr: %08x\n", (*start_map) << 21);
-
-            mmu_map(phys, virt, (uintptr_t)map_size,
+            mmu_map(phys, virt, (uintptr_t)pcie_window_size,
                     MMU_ACCESS | MMU_ALLOW_EL0 | MMU_ATTR_DEVICE, 0);
 
             kprintf("[PCIE] MMIO: phys=%08x%08x virt=%08x size=%08x\n",
-                    (uint32_t)(phys >> 32), (uint32_t)phys, (uint32_t)virt, (uint32_t)map_size);
+                    (uint32_t)(phys >> 32), (uint32_t)phys, (uint32_t)virt, (uint32_t)pcie_window_size);
 
             /* Expose phys/virt/size as emu68-specific properties for the guest */
             uint32_t buf64[2];
@@ -1693,7 +1844,7 @@ static void map_pcie_mmio_window(uint32_t *start_map)
             buf64[0] = BE32(virt);
             dt_add_property(pcie, "emu68,pci-mmio-virt", buf64, sizeof(buf64[0]));
 
-            buf64[0] = BE32(map_size);
+            buf64[0] = BE32(pcie_window_size);
             dt_add_property(pcie, "emu68,pci-mmio-size", buf64, sizeof(buf64[0]));
 
             /* Only adjust/map the first non-prefetchable mem32 window */
@@ -1707,15 +1858,19 @@ static void map_pcie_mmio_window(uint32_t *start_map)
 
 void platform_init()
 {
-    uint32_t start_map = 0xf20 / 2;
+    /* 
+        Compatibility fix - the first address mapping is enforced at 0xf2000000 base,
+        because way too many drivers depend on that - it shall change in future though.
+    */
+    first_map = true;
 
     /*
         Prepare mapping for peripherals. Use and update the data from device tree here
         All peripherals are mapped in the lower 4G address space so that they can be
         accessed from m68k.
     */
-    map_peripheral_ranges("/soc", &start_map);
-    map_peripheral_ranges("/scb", &start_map);
+    map_peripheral_ranges("/soc");
+    map_peripheral_ranges("/scb");
 
     /* 
         Map PCIe MMIO window if PCIe is present.
@@ -1724,7 +1879,7 @@ void platform_init()
         The mapping in ranges remains using physical address.
         The PCIe driver needs both the physical and virtual address.
     */
-    map_pcie_mmio_window(&start_map);
+    map_pcie_mmio_window();
 }
 
 #if defined(FRF_WIFI_GUEST_COMPAT)
@@ -1807,7 +1962,7 @@ void platform_post_init()
     kprintf("[BOOT] sending RESET signal to Amiga\n");
     ps_pulse_reset();
 
-    block_c0 = 0;
+    globals.block_c0 = false;
 
     ps_write_8_int(0xde1000, 0);
     if (ps_read_8_int(0xde1000) & 0x80)
@@ -1819,13 +1974,13 @@ void platform_post_init()
                 if (ps_read_8_int(0xde1000) & 0x80)
                 {
                     kprintf("[BOOT] Gayle appears to be present\n");
-                    block_c0 = 1;
+                    globals.block_c0 = true;
                 }
             }
         }
     }
 
-    if (block_c0 == 0)
+    if (globals.block_c0 == false)
     {
         kprintf("[BOOT] Gayle not detected\n");
     }
@@ -1843,7 +1998,7 @@ void platform_post_init()
 
 #else
     kprintf("[BOOT] FRF virtual AGA: skipped physical PiStorm reset/CPLD/Gayle startup\n");
-    block_c0 = 0;
+    globals.block_c0 = false;
 #endif
 #endif
 
@@ -2391,15 +2546,18 @@ void platform_report_stealth()
 
         /* Get the logo height for stealth mode. Assume PiStorm */
         uint32_t logo_h = 10;
-        logo_h += (logo_emu68[2] << 8) + logo_emu68[3];
-        logo_h += logo_pistorm[2] << 8 | logo_pistorm[3];
+        logo_h += rle_logo_height(logo_emu68);
+        logo_h += rle_logo_height(logo_pistorm);
 
         uint32_t start_y = (sz.height + logo_h) / 2;
         
-        text_y = start_y / 16;
+        /* start_y is the bottom edge of the logo block; round up so the text row starts below it */
+        text_y = (start_y + 15) / 16;
         text_x = (sz.width - 20 * 8) / 16;
 
-        kprintf_pc(__putc, NULL, "!!! STEALTH MODE !!!");
+        kprintf("[BOOT] Stealth text at column %d, row %d (logo_h %d, display %dx%d)\n", text_x, text_y, logo_h, sz.width, sz.height);
+
+        puts("!!! STEALTH MODE !!!");
 
         text_x = last_x;
         text_y = last_y;
