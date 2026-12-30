@@ -30,7 +30,7 @@ uint8_t *q_buffer;
 volatile uint64_t q_head;
 volatile uint64_t q_tail;
 spinlock_t q_lock;
-#define Q_SIZE (16*1024*1024)
+#define Q_SIZE (2*1024*1024)
 
 void q_push(uint8_t data)
 {
@@ -62,6 +62,9 @@ int fast_serial = 0;
 void putByte(void *io_base, char chr)
 {
     (void)io_base;
+
+    if (chr == 0)
+        return;
 
     if (redirect)
     {
@@ -112,6 +115,9 @@ static inline void waitSerOUT(void *io_base)
 
 static inline void putByte(void *io_base, char chr)
 {
+    if (chr == 0)
+        return;
+
     if (serial_up)
     {
         waitSerOUT(io_base);
@@ -135,6 +141,24 @@ volatile unsigned char print_lock = 0;
 
 void __printf_chk(int, const char *restrict format, ...)
 {
+    va_list v;
+    va_start(v, format);
+
+    while (__atomic_test_and_set(&print_lock, __ATOMIC_ACQUIRE))
+        __asm__ volatile("yield");
+
+    vkprintf_pc(putByte, (void *)ARM_PERIIOBASE, format, v);
+
+    __atomic_clear(&print_lock, __ATOMIC_RELEASE);
+
+    va_end(v);
+}
+
+
+void __fprintf_chk(void *, int, const char *restrict format, ...)
+{
+    (void)format;
+
     va_list v;
     va_start(v, format);
 
@@ -509,22 +533,19 @@ void setup_serial()
 
     serial_up = 1;
 
-    e = dt_find_node("/chosen");
+    e = dt_find_node("/emu68/diag");
     if (e)
     {
-        of_property_t * prop = dt_find_property(e, "bootargs");
-        if (prop)
-        {
-            if (strstr(prop->op_value, "fast_serial")) {
-                fast_serial = 1;
-                fastSerial_init();
-            }
-            else
-                fast_serial = 0;
-            
-            if (strstr(prop->op_value, "async_log")) {
-                async = 1;
-            }
+        if (dt_find_property(e, "fast-serial")) {
+            fast_serial = 1;
+            fastSerial_init();
+        }
+        else {
+            fast_serial = 0;
+        }
+
+        if (dt_find_property(e, "async-log")) {
+            async = 1;
         }
     }
 
@@ -581,3 +602,8 @@ void setup_serial()
 }
 
 #endif
+
+bool is_serial_up()
+{
+    return serial_up;
+}
