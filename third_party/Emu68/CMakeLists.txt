@@ -97,6 +97,15 @@ set(M68K_SAVED_TEMPS
 
 set(CMAKE_C_FLAGS "${CMAKE_C_FLAGS} ${CONTEXT_RESERVE_FLAGS}")
 set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} ${CONTEXT_RESERVE_FLAGS}")
+
+# Alice68: GCC 14 and later have an early register allocation pass (early-ra) that hands out
+# v19-v26 for vector code although -ffixed reserves them, and the 68k's state lives there.
+# Turn the pass off wherever the compiler has it.
+include(CheckCCompilerFlag)
+check_c_compiler_flag(-mearly-ra=none HAVE_MEARLY_RA)
+if(HAVE_MEARLY_RA)
+    add_compile_options(-mearly-ra=none)
+endif()
     
     # Optional: Add to all subdirectories
 #add_compile_options(${CONTEXT_RESERVE_FLAGS})

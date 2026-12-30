@@ -147,7 +147,7 @@ python3 amiga/test/harness_alice68net.py amiga/out/alice68net.device # opens of 
 tools/splash-preview/build.sh > out.ppm  # the splash, drawn by the kernel's own code (W H setup-storage: the setup screen)
 ```
 
-- Kernel needs the **Arm GNU 15.x big-endian** toolchain (GCC 14 miscompiles vector code).
+- Kernel needs the **Arm GNU 15.x big-endian** toolchain (GCC 14 miscompiles vector code). `-mearly-ra=none` stays in `third_party/Emu68/CMakeLists.txt`: without it GCC 14+ uses the 68k's v19-v26 as scratch in vector code (seen in `put_4k_page`, `__rem_pio2_large`).
   68k parts need `gcc-m68k-linux-gnu`; tests need `mkfs.fat`, `mtools`, `sfdisk`, `genisoimage`, Python
   `machine68k`, Pillow.
 - After changing anything in `amiga/hdf/`, run `amiga/build.sh` and **commit the regenerated

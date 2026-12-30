@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+- **Kernel: the compiler no longer borrows the 68k's registers.** Emu68 keeps part of the
+  68k's state in the ARM vector registers v19-v26 and tells the compiler to leave them alone,
+  but GCC 14 and later (Alice68 builds with 15.2) have a new register allocation pass that
+  ignores this in vector code. In the 0.6.0 kernel, 21 functions used them as scratch, among
+  them the MMU's page mapping (`put_4k_page`, run while Kickstart sets up the expansion
+  boards and when the ROM overlay is switched) and the FPU's argument reduction for
+  FSIN/FCOS/FTAN of very large angles. Those two run on the 68k's own core, so they could
+  change 68k state under a running program. The kernel is now built with `-mearly-ra=none`
+  (found by FRF for their Emu68 26.0 merge); after it, only Emu68's own context code touches
+  v19-v26. Checked in the disassembly of both kernels; not yet seen fixing a fault on a Pi.
+
 - **Two programs instead of twelve, named Riptide's way.** The Amiga side is now
   **Alice68Prefs** (`SYS:Prefs`), one MUI settings window built on Riptide's MUI layer like
   RiptidePrefs, and **`C:Alice68`**, one Shell command with subcommands. The arguments and
